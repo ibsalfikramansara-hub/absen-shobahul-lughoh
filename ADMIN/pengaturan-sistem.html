@@ -114,17 +114,15 @@
                         </div>
 
                         <div style="background:#f8fafc; padding:22px; border-radius:16px; border:1px solid #e2e8f0; margin-bottom:24px;">
-                            <h3 style="margin-bottom:14px; color:#0b4a33; font-size:16px;">📢 Notifikasi Terpusat</h3>
+                            <h3 style="margin-bottom:14px; color:#0b4a33; font-size:16px;">📅 Hari Libur / Tanpa Sesi</h3>
                             <div class="form-row">
-                                <div class="form-group">
-                                    <label>Kirim via WhatsApp</label>
-                                    <select id="kirimWa">
-                                        <option value="Aktif">Aktif</option>
-                                        <option value="Nonaktif">Nonaktif</option>
-                                    </select>
+                                <div class="form-group" style="flex: 2;">
+                                    <label>Tanggal libur (satu per baris, format TTTT-BB-HH)</label>
+                                    <textarea id="hariLibur" rows="4" placeholder="2026-12-25&#10;2027-01-01"></textarea>
+                                    <small style="color:#64748b;">Pada tanggal ini presensi dinonaktifkan untuk Tentor dan siswa tidak dihitung Alpa. Hari tanpa satu pun catatan presensi otomatis tidak dihitung sebagai hari sesi.</small>
                                 </div>
                                 <div class="form-group" style="flex: 2;">
-                                    <label>Format Pesan Notifikasi</label>
+                                    <label>Format Pesan Notifikasi <em style="font-weight:400;color:#b45309;">(pengiriman WhatsApp belum tersedia)</em></label>
                                     <textarea id="pesanNotif" rows="3" placeholder="Pesan yang dikirim ke wali murid...">Siswa telah tercatat hadir pada kegiatan shobahul lughoh</textarea>
                                 </div>
                             </div>
@@ -153,6 +151,7 @@
                         <div style="display:flex; gap:12px;">
                             <button type="submit" class="btn btn-primary">💾 Simpan Semua Pengaturan</button>
                             <button type="button" class="btn btn-warning" id="btnKembaliAwal">🔄 Kembalikan Pengaturan Awal</button>
+                            <button type="button" class="btn btn-secondary" id="btnCadangan">💾 Unduh Cadangan Data (JSON)</button>
                         </div>
                     </form>
                 </div>

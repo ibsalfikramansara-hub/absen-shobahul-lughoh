@@ -1,119 +1,75 @@
 # 📋 Aplikasi Presensi Shobahul Lughoh & English Morning
-### MAN 1 Jepara / Alfikra (Production-Ready Edition)
+### MAN 1 Jepara / IBS Al Fikra
 
-Aplikasi sistem presensi kegiatan bahasa pagi (**Shobahul Lughoh & English Morning**) berbasis web untuk 4 peran pengguna: **Admin / TU**, **Koordinator Program**, **Tentor / Guru Pendamping**, dan **Wali Kelas**.
+Presensi kegiatan bahasa pagi berbasis web untuk 4 peran: **Admin/TU**, **Koordinator Program**, **Tentor/Guru Pendamping**, dan **Wali Kelas**.
 
-Dilengkapi dengan konfigurasi **One-Click Deployment ke GitHub & Vercel (100% Gratis Selamanya Tanpa Kartu Kredit)**, auto-migration database serverless, serta skrip otomatisasi Windows `.bat`.
-
----
-
-## 🚀 One-Click Deployment ke Vercel (Gratis Selamanya)
-
-Aplikasi ini sudah dikonfigurasi penuh agar kompatibel dengan runtime Serverless Vercel:
-
-### Langkah Mudah 1-Klik:
-1. Jalankan skrip **`upload_ke_github.bat`** (atau menu **[3]** di `deploy.bat`).
-2. Masukkan URL repositori GitHub Anda jika baru pertama kali. Proyek akan langsung terunggah ke branch `main`.
-3. Buka **[https://vercel.com](https://vercel.com)** dan login menggunakan akun GitHub Anda (Free Hobby Tier).
-4. Klik tombol **"Add New..."** &rarr; **"Project"**, lalu pilih repositori `absen-shobahul-lughoh`.
-5. Klik **"Deploy"** (tanpa perlu ubah pengaturan apapun, `vercel.json` sudah mengatur segalanya secara otomatis).
-6. Dalam 30 detik, aplikasi langsung aktif di domain:
-   👉 **`https://nama-proyek-anda.vercel.app`**
-7. Setiap kali Anda melakukan git push di masa depan, Vercel akan otomatis melakukan auto-deploy perubahan Anda!
+**Arsitektur (v2):** halaman statis + API serverless (`/api`) di Vercel + database **Upstash Redis** (gratis).
+Seluruh data (siswa, akun, presensi, pengaturan) tersimpan **di server** dan tersinkron antar perangkat; login, hak akses peran, dan perhitungan waktu (WIB) dilakukan **di server**.
 
 ---
 
-## ⚡ Skrip Otomatisasi Windows 1-Klik (Root Folder)
+## 🚀 Pemasangan di Vercel (sekali saja)
 
-Tersedia berkas batch otomatis agar Anda tidak perlu mengetik perintah terminal:
+1. **Hubungkan database** — di dashboard Vercel: *project* → **Storage** → **Create/Connect Database** → pilih **Upstash Redis** (paket Free) → *Connect to Project*. Variabel `KV_REST_API_URL` & `KV_REST_API_TOKEN` terisi otomatis.
+2. **Setel sandi Admin** — *Settings* → **Environment Variables** → tambah `ADMIN_INITIAL_PASSWORD` = sandi yang kuat (min. 8 karakter).
+3. **Redeploy** (Deployments → ⋯ → Redeploy).
+4. Buka situs, login sebagai `admin` dengan sandi pada langkah 2.
+5. Masuk **Manajemen Akun**, lalu setel **password sementara** untuk Koordinator, Tentor, dan Wali Kelas (klik *Ubah*, isi *Password*). Setiap pengguna **wajib membuat sandi baru** saat login pertama.
 
-| File Skrip | Deskripsi & Fungsionalitas |
+> Selama langkah 1–2 belum dilakukan, halaman login menampilkan pesan "Database/Konfigurasi belum lengkap" — itu disengaja agar tidak ada akun dengan sandi bawaan yang terbuka di internet.
+
+Setiap `git push` ke `main` otomatis di-deploy ulang oleh Vercel (`upload_ke_github.bat` / menu [3] `deploy.bat`).
+
+## 🔐 Keamanan
+
+- Sandi disimpan sebagai hash **scrypt** di server; tidak pernah dikirim ke browser.
+- Token login bertanda tangan HMAC (12 jam). Semua endpoint memeriksa peran di server; memalsukan data di browser tidak memberi akses.
+- Kunci akun otomatis 10 menit setelah 5 kali login gagal.
+- Waktu dan status keterlambatan dihitung **server** (WIB), bukan jam perangkat.
+- Header keamanan + CSP di `vercel.json`; tanpa CORS terbuka.
+- Data siswa/akun awal berada di `api/_seed.js` (bukan berkas publik).
+
+> ⚠️ Riwayat git lama memuat sandi demo & data siswa. Jika repositori GitHub **publik**, jadikan **Private** (GitHub → Settings → Danger Zone → Change visibility).
+
+## 👥 Peran & Hak Akses
+
+| Peran | Dapat melakukan |
 |---|---|
-| **`deploy.bat`** | **Pusat Kendali Interaktif Windows:**<br>• `[1]` Menjalankan server lokal (`http://localhost:3000`).<br>• `[2]` Menjalankan automated test suite (17/17 lulus 100%).<br>• `[3]` Mengunggah & auto-deploy ke GitHub & Vercel.<br>• `[4]` Backup/ekspor data ke `initial_data.json`.<br>• `[5]` Menjalankan Cloudflare Quick Tunnel darurat. |
-| **`upload_ke_github.bat`** | **One-Click GitHub Sync:**<br>Melakukan `git add -A`, commit otomatis dengan timestamp tanggal & jam, dan push ke branch `main`. Mengaktifkan auto-deploy instan di Vercel. |
-| **`online_tunnel.bat`** | **Cloudflare Tunnel Darurat:**<br>Meng-online-kan server lokal ke internet dalam hitungan detik tanpa setup domain/port forwarding. Memberikan URL HTTPS publik aman (`*.trycloudflare.com`) gratis untuk dibuka dari smartphone tentor/siswa. |
+| **Admin/TU** | Data siswa & kelas, barcode (buat/cetak/terbitkan ulang), manajemen akun, pengaturan sistem (jam, toleransi, hari libur, aturan login), **unduh cadangan data**, dan seluruh fitur peran lain. |
+| **Koordinator** | Dashboard, jadwal & toleransi, daftar kelompok, manajemen tentor (tambah/nonaktif/reset sandi/hapus), rekap harian & **bulanan** + CSV, deteksi pola (terlambat/alpa) & kirim peringatan ke Wali. |
+| **Tentor** | Scan QR kamera / input cepat, verifikasi manual, rekap hari ini, riwayat sesi. (Hanya pada jam operasional.) |
+| **Wali Kelas** | Dasbor **kelasnya saja** (kehadiran nyata, tren, siswa perlu perhatian, catatan), detail siswa & nilai karakter, koreksi kehadiran (tercatat siapa & kapan), unduh laporan, profil. |
 
----
+## ✅ Aturan presensi
 
-## 🔑 Akun & Kredensial Pengguna Demo
+- **Tepat/Terlambat/Sangat terlambat** dihitung dari jam mulai + toleransi/batas maksimal (Pengaturan Sistem), memakai jam server.
+- **Alpa otomatis:** pada hari sesi (hari yang punya minimal satu catatan scan Tentor, bukan hari libur), siswa yang tidak tercatat dihitung **Alpa** setelah jam kegiatan berakhir. Persentase hadir dihitung terhadap hari sesi.
+- **Kartu hilang:** menerbitkan ulang barcode membuat QR lama (termasuk QR berisi NISN polos) **tidak berlaku** pada pemindaian kamera. NISN yang diketik manual tetap diterima.
+- Nama yang ambigu pada input cepat **tidak ditebak**; Tentor memilih dari daftar kandidat.
+- Kelas yang masih berisi siswa tidak dapat dihapus.
 
-| Peran | Username | Password | Deskripsi / Hak Akses |
-|---|---|---|---|
-| **Admin / TU** | `admin` | `admin123` | Kelola data siswa, cetak barcode massal, manajemen akun, pengaturan jam sistem, profil. |
-| **Koordinator** | `koordinator` | `koordinator123` | Dashboard capaian keseluruhan, jadwal kegiatan, pembagian kelompok, manajemen tentor, rekap laporan, deteksi pola keterlambatan. |
-| **Tentor 1** | `pak riki` | `mutawasihx` | Catat kehadiran cepat (scan/input NISN), verifikasi manual per kelas, rekap harian, riwayat sesi. |
-| **Tentor 2** | `bu ifa` | `asasix` | Guru pendamping bahasa pagi. |
-| **Tentor 3** | `bu khomsa` | `123456` | Guru pendamping bahasa pagi. |
-| **Wali Kelas X E2** | `bu nunuk` | `XE2` | Dashboard kelas X E2 (Sains 1), status harian, catatan wali kelas, cetak rapor bulanan. |
-| **Wali Kelas X E3** | `pak hamidun` | `XE3` | Dashboard kelas X E3 (Sains 2). |
-| **Wali Kelas X E4** | `miss wilda` | `XE4` | Dashboard kelas X E4 (Bilingual ICT). |
-| **Wali Kelas XI F2** | `bu nita` | `X1F2` | Dashboard kelas XI F2 (Sains 1). |
-| **Wali Kelas XI F3** | `bu aini` | `X1F3` | Dashboard kelas XI F3 (Sains 2). |
-| **Wali Kelas XI F4** | `miss noory` | `X1F4` | Dashboard kelas XI F4 (Bilingual ICT). |
+## 💾 Cadangan data
 
----
+Admin → **Pengaturan Sistem** → **Unduh Cadangan Data (JSON)** (tanpa sandi). Simpan berkala. Paket gratis Upstash cukup untuk data satu sekolah; lakukan cadangan tiap akhir bulan.
 
-## 🛡️ Arsitektur Keamanan & Database Serverless
+## 🧪 Pengembangan & pengujian lokal
 
-1. **Storage Writable Serverless**:
-   - Di lingkungan Vercel Serverless, database SQLite/JSON otomatis dialihkan ke path writable **`/tmp/db.sqlite3`** atau **`/tmp/sbl_database.json`** sehingga terbebas dari error read-only filesystem.
-   - Mendukung fallback dinamis ke `DATABASE_URL` (PostgreSQL / Neon / Supabase).
-2. **Auto-Migration Startup**:
-   - Saat instance serverless pertama kali di-spin up, berkas `api/index.js` (atau `wsgi.py`) otomatis melakukan pengecekan tabel dan seeding awal dari `initial_data.json` jika belum ada.
-3. **Keamanan Host (ALLOWED_HOSTS & CSRF)**:
-   - Terproteksi terhadap Host Header Attack & CSRF, mengizinkan: `localhost`, `127.0.0.1`, `*.vercel.app`, dan `*.trycloudflare.com`.
-4. **Kompresi & Caching**:
-   - `server.js` mengaktifkan kompresi Gzip otomatis untuk teks/kode.
-   - `vercel.json` mengonfigurasi caching immutable 1 tahun untuk aset gambar/font dan stale-while-revalidate untuk CSS/JS.
-5. **Kebersihan Repositori**:
-   - `.gitignore` ketat memastikan database lokal (`*.sqlite3`), virtual environment, cache, dan `.env` tidak pernah bocor ke GitHub publik.
-
----
-
-## 🧪 Hasil Automated Unit Test Suite
-
-Jalankan pengujian kapan saja dengan perintah:
 ```bash
-npm test
+npm start        # http://localhost:3000  (data disimpan di .data/store.json)
+npm test         # 48 pengujian API: auth, peran, presensi, keamanan
 ```
-Hasil pengujian: **17 dari 17 Pengujian Lulus 100% (Production-Ready)**
-- ✅ Integritas Data Siswa (206 siswa dengan NISN 10-digit valid)
-- ✅ Validasi 6 Rombel Utama & Penanganan Rombel Baru
-- ✅ RBAC Guard & Pemetaan Halaman 4 Peran
-- ✅ Algoritma Presensi & Toleransi Waktu (Tepat, Terlambat, Sangat Terlambat)
-- ✅ Null-Safety & Error-Handling pada Data Kosong
-- ✅ Serverless API Health & Verifikasi Host Security
+Lokal tanpa Upstash: akun `admin` / `admin123` (wajib ganti sandi saat login pertama); akun lain diberi sandi acak — setel lewat Manajemen Akun.
 
----
-
-## 📁 Struktur Direktori Proyek
+## 📁 Struktur
 
 ```
-Absen Shobahul Lughoh/
-├── index.html               # Halaman Login Utama
-├── data-siswa.js            # Single Source of Truth (Data Siswa, Akun, Pengaturan, Storage SBL)
-├── script.js                # Logika proses login & validasi sesi
-├── style.css                # Styling antarmuka login
-├── shared-theme.css         # Tema bersama MAN 1 Jepara
-├── server.js                # Server mandiri Node.js + Gzip compression + Security
-├── deploy.bat               # Pusat Kendali Interaktif Windows (Menu 1-5)
-├── upload_ke_github.bat     # Skrip 1-Klik upload GitHub & trigger deploy Vercel
-├── online_tunnel.bat        # Skrip darurat Cloudflare Quick Tunnel (HTTPS publik instan)
-├── vercel.json              # Konfigurasi Vercel Serverless, Routes, Caching, & Security
-├── wsgi.py                  # Adapter WSGI Serverless kompatibel Python runtime
-├── initial_data.json        # Data seed bawaan (Akun, Siswa, Kelas, Pengaturan)
-├── .env.example             # Contoh panduan environment variables
-├── .gitignore               # Aturan proteksi file rahasia & database lokal
-├── package.json             # Konfigurasi NPM package & skrip test
-│
-├── api/                     # Serverless API Endpoints (Vercel Functions)
-│   └── index.js             # API Handler, Health Check, Auto-Migration, & DB Manager
-│
-├── test/                    # Automated Test Suite
-│   └── test_suite.js        # Unit test 17 skenario alur kerja utama
-│
-├── ADMIN/                   # Modul Peran Admin / Tata Usaha
-├── KOORDINATOR/             # Modul Peran Koordinator Program
-├── TENTOR/                  # Modul Peran Tentor / Guru Pendamping
-└── WALI-KELAS/              # Modul Peran Wali Kelas
+index.html, script.js, style.css     Halaman login (+ ganti sandi paksa)
+data-siswa.js                        Pustaka klien SBL (cache sesi + panggilan API)
+profil-umum.js                       Profil & ganti sandi (Tentor/Koordinator/Wali)
+api/index.js                         API: login, peran, presensi, pengaturan, akun, cadangan
+api/_store.js                        Penyimpanan: Upstash Redis (prod) / berkas lokal (dev)
+api/_seed.js                         Data awal siswa, kelas, akun (tidak dipublikasikan)
+ADMIN/ KOORDINATOR/ TENTOR/ WALI-KELAS/   Halaman per peran
+local-server.js                      Server pengembangan lokal
+test/test_suite.js                   Uji otomatis
 ```

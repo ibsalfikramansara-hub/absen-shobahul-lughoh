@@ -43,6 +43,24 @@
                 <button type="submit" class="login-btn">تَسْجِيل الدُّخُول</button>
                 <p id="errorMsg" class="error-msg"></p>
             </form>
+
+            <!-- Wajib ganti kata sandi (login pertama / setelah direset Admin) -->
+            <form id="gantiForm" class="card-body" style="display:none;">
+                <p style="font-size:14px;color:#334155;margin-bottom:14px;line-height:1.5;">🔐 <strong>Demi keamanan</strong>, buat kata sandi baru Anda sebelum melanjutkan (minimal 6 karakter).</p>
+                <div class="form-group">
+                    <label for="sandiBaru">Kata Sandi Baru</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="sandiBaru" placeholder="Minimal 6 karakter" autocomplete="new-password" required>
+                        <button type="button" id="toggleSandiBaru" class="eye-btn" title="Tampilkan kata sandi">👁</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="sandiUlang">Ulangi Kata Sandi Baru</label>
+                    <input type="password" id="sandiUlang" placeholder="Ulangi kata sandi" autocomplete="new-password" required>
+                </div>
+                <button type="submit" class="login-btn">Simpan &amp; Masuk</button>
+                <p id="gantiMsg" class="error-msg"></p>
+            </form>
         </div>
     </div>
 
@@ -69,7 +87,6 @@
         </div>
     </div>
 
-    <script src="data-siswa.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

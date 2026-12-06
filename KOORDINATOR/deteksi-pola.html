@@ -207,81 +207,92 @@
         document.getElementById('infoPengguna').textContent = sesi.nama || 'Koordinator';
 
         function keluarSistem() {
-            if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
-                window.location.href = '../index.html';
-            }
+            if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar();
         }
 
-        function beriPeringatanById(idSiswa, jmlTelat) {
+        // Kontrol periode & ambang (disisipkan di atas tabel)
+        const wrapTabel = document.getElementById('tabelFlagSiswa').closest('.data-table-wrapper');
+        wrapTabel.insertAdjacentHTML('beforebegin', `
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:0 0 16px;background:#f8fafc;padding:14px 16px;border:1px solid #e2e8f0;border-radius:12px;">
+                <div class="form-group" style="margin-bottom:0;min-width:190px;">
+                    <label>Periode Analisis</label>
+                    <select id="periode">
+                        <option value="bulan">Bulan ini</option>
+                        <option value="30">30 hari terakhir</option>
+                        <option value="90" selected>90 hari terakhir</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;width:150px;">
+                    <label>Ambang terlambat (≥)</label>
+                    <input type="number" id="ambangTelat" value="3" min="1">
+                </div>
+                <div class="form-group" style="margin-bottom:0;width:150px;">
+                    <label>Ambang alpa (≥)</label>
+                    <input type="number" id="ambangAlpa" value="2" min="1">
+                </div>
+                <button type="button" class="btn btn-primary" id="btnAnalisis">🔍 Analisis Ulang</button>
+            </div>`);
+
+        function beriPeringatanById(idSiswa, telat, alpa, periodeTeks) {
             const s = SBL.siswaById(idSiswa);
             if (!s) return;
             const inf = SBL.infoKelas(s.program) || {};
             const wali = inf.wali || 'Wali Kelas ' + s.program;
-            SBL.kirimNotifikasiWali({
-                idSiswa: s.id,
-                namaSiswa: s.nama,
-                rombel: s.program,
-                wali: wali,
-                pesan: `Tercatat terlambat ${jmlTelat}x pada kegiatan Shobahul Lughoh. Mohon tindak lanjut pembinaan wali kelas.`,
+            const bagian = [];
+            if (Number(telat) > 0) bagian.push('terlambat ' + telat + 'x');
+            if (Number(alpa) > 0) bagian.push('alpa ' + alpa + 'x');
+            const item = SBL.kirimNotifikasiWali({
+                idSiswa: s.id, namaSiswa: s.nama, rombel: s.program, wali: wali, jenis: 'pola',
+                pesan: 'Tercatat ' + bagian.join(' dan ') + ' pada kegiatan Shobahul Lughoh (' + periodeTeks + '). Mohon tindak lanjut pembinaan wali kelas.',
                 oleh: sesi.nama || 'Koordinator Program'
             });
-            alert(`📩 Notifikasi pembinaan berhasil diteruskan & disimpan ke Dashboard Wali Kelas (${wali}) mengenai siswa: ${s.nama} (${s.program}).`);
+            alert(item.diperbarui
+                ? `ℹ️ Peringatan untuk ${s.nama} sudah pernah dikirim bulan ini — isi peringatan diperbarui (tidak dibuat ganda).`
+                : `📩 Peringatan pembinaan diteruskan ke Dashboard Wali Kelas (${wali}) mengenai siswa: ${s.nama} (${s.program}).`);
         }
 
         function analisisPola() {
-            const abs = SBL.absensi();
-            const siswaList = SBL.daftarSiswa();
+            const jenis = document.getElementById('periode').value;
+            const ambangT = Math.max(1, parseInt(document.getElementById('ambangTelat').value, 10) || 3);
+            const ambangA = Math.max(1, parseInt(document.getElementById('ambangAlpa').value, 10) || 2);
+            const hari = SBL.hariIni();
+            const dari = jenis === 'bulan' ? hari.slice(0, 7) + '-01' : SBL.geser(hari, -(parseInt(jenis, 10) - 1));
+            const periodeTeks = jenis === 'bulan' ? 'bulan ini' : jenis + ' hari terakhir';
+            SBL.muatRentang(dari, hari);
+
             const flagged = [];
-            let totalHadirSemua = 0;
-            let totalTepatSemua = 0;
+            let totalHadir = 0, totalTepat = 0;
 
-            siswaList.forEach(function (s) {
-                const riwayat = abs[s.id] || {};
-                let telatCount = 0;
-                let listRiwayat = [];
-
-                Object.keys(riwayat).forEach(function (tgl) {
-                    const e = riwayat[tgl];
-                    if (e && e.s === 'H') {
-                        totalHadirSemua++;
-                        if (e.status === 'terlambat' || e.status === 'sangat_terlambat') {
-                            telatCount++;
-                            listRiwayat.push(`${tgl} (${e.waktu || 'telat'})`);
-                        } else {
-                            totalTepatSemua++;
-                        }
-                    }
-                });
-
-                if (telatCount >= 3) {
-                    flagged.push({
-                        siswa: s,
-                        telatCount: telatCount,
-                        riwayat: listRiwayat
+            SBL.daftarSiswa().forEach(function (s) {
+                const st = SBL.statistikSiswa(s.id, dari, hari);
+                totalHadir += st.H; totalTepat += st.tepat;
+                const telat = st.terlambat + st.sangat_terlambat;
+                if (telat >= ambangT || st.A >= ambangA) {
+                    const rincian = [];
+                    SBL.tanggalSesi(dari, hari).forEach(function (tgl) {
+                        const e = SBL.entriHari(s.id, tgl);
+                        if (e && e.s === 'H' && (e.status === 'terlambat' || e.status === 'sangat_terlambat')) rincian.push(tgl + ' (' + (e.waktu || 'telat') + ')');
+                        else if (e && e.s === 'A') rincian.push(tgl + ' (alpa)');
                     });
+                    flagged.push({ siswa: s, telat: telat, alpa: st.A, rincian: rincian });
                 }
             });
-
-            // Urutkan siswa dengan keterlambatan terbanyak
-            flagged.sort((a, b) => b.telatCount - a.telatCount);
+            flagged.sort(function (a, b) { return (b.telat + b.alpa * 2) - (a.telat + a.alpa * 2); });
 
             document.getElementById('badgeFlagJml').textContent = flagged.length + ' Siswa';
-            document.getElementById('teksPolaTelat').textContent =
-                flagged.length > 0
-                    ? `${flagged.length} siswa terdeteksi terlambat ≥ 3 kali pada kegiatan Shobahul Lughoh. Data diteruskan ke dashboard Wali Kelas masing-masing.`
-                    : 'Belum ada siswa yang terdeteksi terlambat ≥ 3 kali pada rekaman sesi yang ada.';
+            document.getElementById('teksPolaTelat').textContent = flagged.length > 0
+                ? `${flagged.length} siswa terlambat ≥ ${ambangT} kali atau alpa ≥ ${ambangA} kali (${periodeTeks}). Gunakan tombol "Teruskan ke Wali" untuk mengirim peringatan.`
+                : `Belum ada siswa yang memenuhi ambang (terlambat ≥ ${ambangT} / alpa ≥ ${ambangA}) pada ${periodeTeks}.`;
 
-            const pctDisiplin = totalHadirSemua > 0 ? Math.round((totalTepatSemua / totalHadirSemua) * 100) : 100;
+            const pctDisiplin = totalHadir > 0 ? Math.round((totalTepat / totalHadir) * 100) : 100;
             document.getElementById('teksKedisiplinan').textContent =
-                `Tingkat kedisiplinan tepat waktu saat ini: ${pctDisiplin}% dari total seluruh sesi kehadiran siswa.`;
+                `Tingkat kedisiplinan tepat waktu (${periodeTeks}): ${pctDisiplin}% dari seluruh kehadiran siswa.`;
 
             const tbody = document.getElementById('tabelFlagSiswa');
             if (flagged.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:26px;color:#64748b;font-style:italic;">Alhamdulillah, saat ini belum ada siswa yang memiliki rekor ≥ 3 kali terlambat.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:26px;color:#64748b;font-style:italic;">Alhamdulillah, tidak ada siswa yang memenuhi ambang pada periode ini.</td></tr>';
                 return;
             }
-
             tbody.innerHTML = flagged.map(function (item, idx) {
                 const s = item.siswa;
                 const inf = SBL.infoKelas(s.program) || {};
@@ -292,10 +303,10 @@
                         <td><strong>${SBL.esc(s.nama)}</strong></td>
                         <td><span class="badge-siswa">${SBL.esc(s.program)}</span></td>
                         <td>${SBL.esc(inf.wali || '-')}</td>
-                        <td><span class="badge-danger">${item.telatCount}x Terlambat</span></td>
-                        <td><small style="color:#64748b;">${item.riwayat.slice(0, 3).join(', ')}${item.riwayat.length > 3 ? '...' : ''}</small></td>
+                        <td><span class="badge-danger">${item.telat}x Terlambat${item.alpa ? ' · ' + item.alpa + 'x Alpa' : ''}</span></td>
+                        <td><small style="color:#64748b;">${SBL.esc(item.rincian.slice(0, 3).join(', '))}${item.rincian.length > 3 ? ' …' : ''}</small></td>
                         <td>
-                            <button type="button" class="btn btn-warning" style="padding:4px 10px;font-size:12px;" data-id="${s.id}" data-telat="${item.telatCount}" onclick="beriPeringatanById(this.dataset.id, this.dataset.telat)">
+                            <button type="button" class="btn btn-warning" style="padding:4px 10px;font-size:12px;" data-id="${s.id}" data-telat="${item.telat}" data-alpa="${item.alpa}">
                                 📩 Teruskan ke Wali
                             </button>
                         </td>
@@ -303,6 +314,15 @@
                 `;
             }).join('');
         }
+
+        document.getElementById('tabelFlagSiswa').addEventListener('click', function (e) {
+            const b = e.target.closest('button[data-id]');
+            if (!b) return;
+            const jenis = document.getElementById('periode').value;
+            beriPeringatanById(b.dataset.id, b.dataset.telat, b.dataset.alpa, jenis === 'bulan' ? 'bulan ini' : jenis + ' hari terakhir');
+        });
+        document.getElementById('btnAnalisis').addEventListener('click', analisisPola);
+        ['periode', 'ambangTelat', 'ambangAlpa'].forEach(function (id) { document.getElementById(id).addEventListener('change', analisisPola); });
 
         analisisPola();
     </script>

@@ -554,7 +554,9 @@
             if (elInputKelasBaru) elInputKelasBaru.value = program;
             if (elInputKelasMassal) elInputKelasMassal.value = program;
             gambar();
+            const ab = SBL.akunBaruTerakhir;
             tampilkanNotif('Kelas "' + label + ' (' + program + ')" berhasil disimpan!');
+            if (ab) alert('Akun Wali Kelas dibuat otomatis:\nUsername: ' + ab.username + '\nPassword sementara: ' + ab.password + '\n(wajib diganti saat login pertama)');
         }
 
         function editKelasBlok(kode) {
@@ -582,10 +584,11 @@
         function hapusKelasBlok(kode) {
             const inf = SBL.infoKelas(kode) || {};
             const jml = SBL.siswaKelas(kode).length;
-            const konfirmasi = jml > 0
-                ? 'Hapus kelas "' + (inf.label || kode) + '" (' + kode + ')? Terdapat ' + jml + ' siswa di dalam kelas ini.'
-                : 'Yakin ingin menghapus kelas "' + (inf.label || kode) + '" (' + kode + ')?';
-            if (!confirm(konfirmasi)) return;
+            if (jml > 0) {
+                alert('Kelas "' + (inf.label || kode) + '" masih memiliki ' + jml + ' siswa.\n\nHapus atau pindahkan dahulu seluruh siswanya (ubah rombel lewat Edit Kelas pada kelas tujuan), baru kelas dapat dihapus.');
+                return;
+            }
+            if (!confirm('Yakin ingin menghapus kelas "' + (inf.label || kode) + '" (' + kode + ')?')) return;
             SBL.hapusKelas(kode);
             if (elKelas.value === kode) elKelas.value = '';
             muatPilihanRombel();
@@ -595,7 +598,10 @@
 
         function resetKelasDefault() {
             if (!confirm('Kembalikan daftar kelas ke 6 kelas bawaan sistem?')) return;
-            SBL.resetSemuaKelas();
+            if (!SBL.resetSemuaKelas()) {
+                alert('Tidak dapat mengembalikan: masih ada siswa di kelas tambahan. Pindahkan/hapus siswa tersebut terlebih dahulu.');
+                return;
+            }
             batalEditKelas();
             muatPilihanRombel();
             gambar();
@@ -921,7 +927,7 @@
 
         document.getElementById('tombolReset').addEventListener('click', function () {
             if (!confirm('Kembalikan seluruh daftar siswa ke data awal pusat (206 siswa)? Semua penambahan atau perubahan manual akan direset.')) return;
-            localStorage.removeItem(SBL.KUNCI.SISWA);
+            SBL.resetSemuaSiswa();
             muatPilihanRombel();
             gambar();
             tampilkanNotif('Seluruh data siswa berhasil dikembalikan ke data awal pusat (206 siswa).');

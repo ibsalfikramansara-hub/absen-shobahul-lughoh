@@ -85,8 +85,15 @@ const server = http.createServer((req, res) => {
     const safePath = path.normalize(pathname).replace(/^(\.\.[\/\\])+/, '');
     const filePath = path.join(ROOT_DIR, safePath);
 
+    // Hanya sajikan berkas aplikasi (blokir kode server, data, git, skrip)
+    const rel = path.relative(ROOT_DIR, filePath).replace(/\\/g, '/');
+    const diblokir = rel.startsWith('..') ||
+        /^(api|test|\.data|\.git|node_modules|Contoh Tema dan Aset)(\/|$)/i.test(rel) ||
+        /(^|\/)(\.env|package\.json|package-lock\.json|vercel\.json|local-server\.js|export_seed\.js|README\.md|db\.sqlite3|sbl_database\.json)/i.test(rel) ||
+        /\.(bat|py|sqlite3?|db)$/i.test(rel);
+
     fs.stat(filePath, (err, stats) => {
-        if (err || !stats.isFile()) {
+        if (err || !stats.isFile() || diblokir) {
             res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(`
                 <!DOCTYPE html>
@@ -173,15 +180,9 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`       👉 http://localhost:${PORT}`);
     console.log(`       👉 http://127.0.0.1:${PORT}`);
     console.log('');
-    console.log(`[STATUS] Database: Ready (Auto-seeding initial_data.json)`);
+    console.log('[STATUS] Database: berkas lokal .data/store.json (otomatis diisi saat login pertama)');
     console.log(`[STATUS] Keamanan: ALLOWED_HOSTS & CSRF origins terproteksi`);
     console.log(`[STATUS] Kompresi: Gzip enabled`);
     console.log('');
-    console.log('Akun Pengguna Bawaan:');
-    console.log('  1. Admin/TU    : admin       / admin123');
-    console.log('  2. Koordinator : koordinator / koordinator123');
-    console.log('  3. Tentor      : pak riki    / mutawasihx');
-    console.log('  4. Wali Kelas  : bu nunuk    / XE2 (X E2)');
-    console.log('====================================================');
     console.log('Tekan CTRL+C untuk menghentikan server.');
 });

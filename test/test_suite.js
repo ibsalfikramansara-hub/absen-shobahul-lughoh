@@ -1,347 +1,136 @@
 // ============================================================================
-// test/test_suite.js — Automated Unit Test Suite (100% Comprehensive Coverage)
-// Presensi Shobahul Lughoh & English Morning - MAN 1 Jepara
+// test/test_suite.js — Uji otomatis API (autentikasi, peran, presensi, keamanan)
+// Menjalankan server API sesungguhnya di port acak dengan penyimpanan sementara.
+// Jalankan: npm test
 // ============================================================================
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
 const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
-let totalTests = 0;
-let passedTests = 0;
-let failedTests = 0;
+process.env.SBL_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sbl-test-'));
+delete process.env.VERCEL;
+process.env.SEED_LEGACY_PASSWORDS = '1';   // hanya untuk uji
+delete process.env.KV_REST_API_URL;
+delete process.env.UPSTASH_REDIS_REST_URL;
+const handler = require('../api/index.js');
 
-function it(name, fn) {
-    totalTests++;
-    try {
-        fn();
-        passedTests++;
-        console.log(`  ✓ [PASS] ${name}`);
-    } catch (err) {
-        failedTests++;
-        console.error(`  ✗ [FAIL] ${name}`);
-        console.error(`     Error: ${err.message}`);
-    }
+let lulus = 0, gagal = 0;
+function ok(kondisi, nama) {
+    if (kondisi) { lulus++; console.log('  ✓ [PASS] ' + nama); }
+    else { gagal++; console.log('  ✗ [FAIL] ' + nama); }
 }
 
-async function itAsync(name, fn) {
-    totalTests++;
+const server = http.createServer(function (req, res) { handler(req, res); });
+
+server.listen(0, '127.0.0.1', async function () {
+    const B = 'http://localhost:' + server.address().port;
+    const j = async function (m, p, b, t) {
+        const r = await fetch(B + p, {
+            method: m,
+            headers: Object.assign({ 'Content-Type': 'application/json' }, t ? { Authorization: 'Bearer ' + t } : {}),
+            body: b ? JSON.stringify(b) : undefined
+        });
+        let d = {}; try { d = await r.json(); } catch (e) {}
+        return { s: r.status, d: d };
+    };
     try {
-        await fn();
-        passedTests++;
-        console.log(`  ✓ [PASS] ${name}`);
-    } catch (err) {
-        failedTests++;
-        console.error(`  ✗ [FAIL] ${name}`);
-        console.error(`     Error: ${err.message}`);
+        console.log('====================================================');
+        console.log('   AUTOMATED TEST SUITE — Presensi Shobahul Lughoh');
+        console.log('====================================================');
+
+        console.log('\n--- 1. AUTENTIKASI ---');
+        let r = await j('GET', '/api/health'); ok(r.s === 200 && r.d.status === 'online', 'health online');
+        ok(!JSON.stringify(r.d).includes('total_'), 'health tidak membocorkan jumlah data');
+        r = await j('POST', '/api/login', { username: 'admin', password: 'salah' }); ok(r.s === 401, 'password salah ditolak (401)');
+        r = await j('GET', '/api/state'); ok(r.s === 401, 'API tanpa token ditolak');
+        r = await j('GET', '/api/state', null, 'abc.def'); ok(r.s === 401, 'token palsu ditolak');
+        const adm = await j('POST', '/api/login', { username: 'ADMIN', password: 'admin123' });
+        ok(adm.s === 200 && adm.d.wajibGanti === true, 'login admin (username tak peka huruf) → wajib ganti sandi');
+        let T = adm.d.token;
+        r = await j('GET', '/api/state', null, T); ok(r.s === 403 && r.d.wajibGanti, 'akses data diblokir sebelum ganti sandi');
+        r = await j('POST', '/api/ganti-sandi', { passLama: 'admin123', passBaru: 'abc' }, T); ok(r.s === 400, 'sandi baru <6 karakter ditolak');
+        r = await j('POST', '/api/ganti-sandi', { passLama: 'admin123', passBaru: 'AdminBaru1' }, T); ok(r.s === 200, 'ganti sandi berhasil');
+        r = await j('POST', '/api/login', { username: 'admin', password: 'admin123' }); ok(r.s === 401, 'sandi lama tidak berlaku lagi');
+
+        console.log('\n--- 2. DATA & HAK AKSES ---');
+        r = await j('GET', '/api/state', null, T);
+        ok(r.s === 200 && r.d.seed.siswa.length === 206 && r.d.akun.length === 13, 'state admin: 206 siswa & 13 akun');
+        ok(!JSON.stringify(r.d).match(/scrypt|admin123|mutawasihx/), 'hash/sandi tidak pernah dikirim ke klien');
+        const p0 = { jamMulai: '05:30', jamBerakhir: '08:00', toleransi: 5, batasMaksimal: 15 };
+        r = await j('PUT', '/api/kv/pengaturanSistem', { nilai: Object.assign({}, p0, { batasiJamLogin: 'bebas' }) }, T); ok(r.s === 200, 'admin menyimpan pengaturan');
+        r = await j('PUT', '/api/kv/pengaturanSistem', { nilai: Object.assign({}, p0, { toleransi: 20, batasMaksimal: 10 }) }, T); ok(r.s === 400, 'validasi toleransi ≥ batas maksimal ditolak');
+        r = await j('PUT', '/api/kv/pengaturanSistem', { nilai: Object.assign({}, p0, { jamMulai: '09:00' }) }, T); ok(r.s === 400, 'validasi jam mulai ≥ jam berakhir ditolak');
+
+        let t = await j('POST', '/api/login', { username: 'pak riki', password: 'mutawasihx' }); ok(t.s === 200 && t.d.wajibGanti, 'tentor login pertama → wajib ganti sandi');
+        const TT = t.d.token;
+        await j('POST', '/api/ganti-sandi', { passLama: 'mutawasihx', passBaru: 'TentorBaru1' }, TT);
+        r = await j('GET', '/api/state', null, TT); ok(r.s === 200 && r.d.akun.length === 0, 'tentor tidak menerima daftar akun');
+        r = await j('PUT', '/api/akun', { akun: [] }, TT); ok(r.s === 403, 'tentor tidak boleh mengubah akun');
+        r = await j('PUT', '/api/kv/sbl_stu', { nilai: {} }, TT); ok(r.s === 403, 'tentor tidak boleh mengubah data siswa');
+        r = await j('GET', '/api/ekspor', null, TT); ok(r.s === 403, 'tentor tidak boleh mengekspor data');
+
+        console.log('\n--- 3. PRESENSI (waktu & status dihitung SERVER) ---');
+        r = await j('POST', '/api/absen', { id: 39, aksi: 'hadir', metode: 'scan_kamera' }, TT);
+        ok(r.s === 200 && r.d.rec.s === 'H' && /^\d\d:\d\d$/.test(r.d.rec.waktu) && ['tepat', 'terlambat', 'sangat_terlambat'].includes(r.d.rec.status), 'tentor mencatat hadir (waktu dari server)');
+        const rec1 = r.d.rec;
+        r = await j('POST', '/api/absen', { id: 39, aksi: 'hadir', waktu: '05:00', status: 'tepat' }, TT); ok(r.d.duplikat === true, 'scan ganda terdeteksi; waktu kiriman klien diabaikan');
+        r = await j('POST', '/api/absen', { id: 40, aksi: 'verifikasi', s: 'I', alasan: 'Surat izin' }, TT); ok(r.s === 200 && r.d.rec.s === 'I', 'verifikasi manual → Izin');
+        r = await j('POST', '/api/absen', { id: 40, aksi: 'hadir' }, TT); ok(r.s === 409 && r.d.butuhKonfirmasi, 'hadir setelah Izin butuh konfirmasi');
+        r = await j('POST', '/api/absen', { id: 40, aksi: 'hadir', paksa: true }, TT); ok(r.s === 200 && r.d.rec.s === 'H', 'konfirmasi mengubah Izin → Hadir');
+        r = await j('POST', '/api/absen', { id: 39, aksi: 'verifikasi', s: 'H', alasan: 'cek ulang' }, TT);
+        ok(r.d.rec.waktu === rec1.waktu && r.d.rec.status === rec1.status, 'verifikasi ulang TIDAK mengubah waktu/status asli');
+        r = await j('POST', '/api/absen', { id: 39, aksi: 'verifikasi', s: 'H', alasan: '' }, TT); ok(r.s === 400, 'alasan verifikasi wajib');
+        r = await j('POST', '/api/absen', { id: 99999, aksi: 'hadir' }, TT); ok(r.s === 404, 'siswa tak dikenal ditolak');
+        r = await j('POST', '/api/absen', { id: 39, aksi: 'koreksi', tanggal: '2026-12-01', s: 'A' }, TT); ok(r.s === 403, 'tentor tidak boleh mengoreksi tanggal lain');
+
+        console.log('\n--- 4. WALI KELAS (terkunci ke kelasnya) ---');
+        r = await j('POST', '/api/login', { username: 'bu nunuk', password: 'XE2' });
+        const TW = r.d.token;
+        await j('POST', '/api/ganti-sandi', { passLama: 'XE2', passBaru: 'WaliBaru1' }, TW);
+        r = await j('GET', '/api/state', null, TW);
+        const ids = Object.keys(r.d.att).map(Number);
+        const kelasSaya = r.d.seed.siswa.filter(function (s) { return s.program === 'E2-SAINS'; }).map(function (s) { return s.id; });
+        ok(ids.length > 0 && ids.every(function (i) { return kelasSaya.includes(i); }), 'wali hanya menerima presensi kelasnya');
+        const lain = r.d.seed.siswa.find(function (s) { return s.program === 'F2-SAINS'; });
+        r = await j('POST', '/api/absen', { id: lain.id, aksi: 'koreksi', tanggal: '2026-12-01', s: 'A' }, TW); ok(r.s === 403, 'wali tidak boleh koreksi kelas lain');
+        r = await j('POST', '/api/absen', { id: 39, aksi: 'koreksi', tanggal: '2026-12-01', s: 'I', n: 'sakit' }, TW); ok(r.s === 200 && r.d.rec.koreksi.length === 1, 'wali koreksi kelasnya + jejak audit');
+        r = await j('POST', '/api/absen', { id: 39, aksi: 'koreksi', tanggal: '2099-01-01', s: 'I' }, TW); ok(r.s === 400, 'tanggal masa depan ditolak');
+        r = await j('PUT', '/api/kv/catatan:F2-SAINS', { nilai: 'x' }, TW); ok(r.s === 403, 'wali tak boleh menulis catatan kelas lain');
+        r = await j('PUT', '/api/kv/catatan:E2-SAINS', { nilai: 'ok' }, TW); ok(r.s === 200, 'wali menulis catatan kelasnya');
+        r = await j('PUT', '/api/kv/sbl_stu', { nilai: {} }, TW); ok(r.s === 403, 'wali tak boleh mengubah data siswa/NISN');
+
+        console.log('\n--- 5. AKUN & KEAMANAN ---');
+        r = await j('GET', '/api/state', null, T); let list = r.d.akun;
+        list.push({ nama: 'Tentor Baru', username: 'tentor baru', peran: 'Tentor/Guru Pendamping', status: 'Aktif', password: 'abc123' });
+        r = await j('PUT', '/api/akun', { akun: list }, T); ok(r.s === 200 && r.d.akun.length === 14, 'admin menambah akun');
+        r = await j('PUT', '/api/akun', { akun: list.filter(function (a) { return a.peran !== 'Admin/TU'; }) }, T); ok(r.s === 400, 'tidak boleh menghapus seluruh admin');
+        r = await j('PUT', '/api/akun', { akun: list.concat([{ nama: 'X', username: 'admin', peran: 'Admin/TU' }]) }, T); ok(r.s === 400, 'username duplikat ditolak');
+        for (let i = 0; i < 5; i++) await j('POST', '/api/login', { username: 'bu aini', password: 'x' });
+        r = await j('POST', '/api/login', { username: 'bu aini', password: 'X1F3' }); ok(r.s === 429, 'lockout setelah 5 login gagal');
+        r = await j('POST', '/api/login', { username: 'koordinator', password: 'koordinator123' });
+        const TK = r.d.token; await j('POST', '/api/ganti-sandi', { passLama: 'koordinator123', passBaru: 'Koor12345' }, TK);
+        r = await j('POST', '/api/akun/tentor', { op: 'tambah', nama: 'T2', username: 't2', password: 'sementara1' }, TK); ok(r.s === 200, 'koordinator menambah tentor');
+        r = await j('POST', '/api/akun/tentor', { op: 'reset', username: 'admin', password: 'sementara1' }, TK); ok(r.s === 404, 'koordinator tidak bisa mereset admin');
+        r = await j('PUT', '/api/kv/pengaturanSistem', { nilai: { jamMulai: '05:00', jamBerakhir: '08:00', toleransi: 5, batasMaksimal: 15, batasiJamLogin: 'semua' } }, TK);
+        r = await j('GET', '/api/state', null, T);
+        ok(r.d.kv.pengaturanSistem.batasiJamLogin === 'bebas' && r.d.kv.pengaturanSistem.jamMulai === '05:00', 'koordinator hanya dapat mengubah 4 bidang jadwal');
+        r = await j('GET', '/api/absen?dari=2026-01-01&sampai=2026-12-31', null, T); ok(r.s === 400, 'rentang >100 hari ditolak');
+        r = await j('GET', '/api/ekspor', null, T); ok(r.s === 200 && !JSON.stringify(r.d).includes('scrypt') && Object.keys(r.d.absensi).length > 0, 'ekspor cadangan admin (tanpa sandi)');
+
+        console.log('\n--- 6. KEBOCORAN BERKAS STATIS ---');
+        const root = path.join(__dirname, '..');
+        const publik = ['data-siswa.js', 'script.js', 'index.html'];
+        ok(!fs.existsSync(path.join(root, 'initial_data.json')), 'initial_data.json tidak ada di berkas publik');
+        ok(publik.every(function (f) { return !/mutawasihx|admin123|0106530206/.test(fs.readFileSync(path.join(root, f), 'utf8')); }), 'tidak ada sandi / NISN di berkas JS/HTML publik');
+        ok(!fs.readFileSync(path.join(root, 'vercel.json'), 'utf8').includes('Access-Control-Allow-Origin'), 'CORS wildcard dihapus');
+    } catch (e) {
+        gagal++; console.log('  ✗ [ERROR]', e);
     }
-}
-
-// Setup Browser Mock Environment untuk mengeksekusi data-siswa.js
-const mockStorage = {};
-const mockSession = {};
-
-const sandbox = {
-    window: {},
-    document: {
-        getElementById: () => null,
-        querySelector: () => null,
-        querySelectorAll: () => [],
-        createElement: () => ({ setAttribute: () => {}, appendChild: () => {}, classList: { add: () => {}, remove: () => {} } }),
-        body: { appendChild: () => {}, style: {} },
-        readyState: 'complete',
-        addEventListener: () => {}
-    },
-    localStorage: {
-        getItem: (k) => (k in mockStorage ? mockStorage[k] : null),
-        setItem: (k, v) => { mockStorage[k] = String(v); },
-        removeItem: (k) => { delete mockStorage[k]; },
-        clear: () => { for (let k in mockStorage) delete mockStorage[k]; }
-    },
-    sessionStorage: {
-        getItem: (k) => (k in mockSession ? mockSession[k] : null),
-        setItem: (k, v) => { mockSession[k] = String(v); },
-        removeItem: (k) => { delete mockSession[k]; },
-        clear: () => { for (let k in mockSession) delete mockSession[k]; }
-    },
-    navigator: {},
-    location: { search: '', replace: () => {} },
-    setTimeout: (cb) => { if (typeof cb === 'function') cb(); },
-    clearTimeout: () => {},
-    console: console,
-    alert: () => {}
-};
-
-vm.createContext(sandbox);
-const dataSiswaCode = fs.readFileSync(path.join(__dirname, '..', 'data-siswa.js'), 'utf8');
-vm.runInContext(dataSiswaCode, sandbox);
-const SBL = sandbox.SBL;
-
-console.log('====================================================');
-console.log('   MENJALANKAN AUTOMATED TEST SUITE APLIKASI');
-console.log('   Presensi Shobahul Lughoh - MAN 1 Jepara');
-console.log('====================================================\n');
-
-// ----------------------------------------------------------------------------
-// GRUP 1: DATA MASTER, INTEGRITAS SISWA & ROMBEL
-// ----------------------------------------------------------------------------
-console.log('--- 1. INTEGRITAS DATA SISWA & ROMBEL ---');
-
-it('Harus memiliki daftar kelas bawaan minimal 6 rombel', () => {
-    const rombel = SBL.rombelList();
-    assert(Array.isArray(rombel), 'rombelList harus array');
-    assert(rombel.length >= 6, `Jumlah rombel minimal 6, ditemukan ${rombel.length}`);
-    assert(rombel.includes('E2-SAINS'), 'Harus ada kelas E2-SAINS');
-    assert(rombel.includes('E4-BILINGUAL ICT'), 'Harus ada kelas E4-BILINGUAL ICT');
-});
-
-it('Harus memuat data siswa dengan NISN 10 digit yang valid', () => {
-    const semuaSiswa = SBL.daftarSiswa();
-    assert(semuaSiswa.length > 200, `Jumlah siswa harus > 200, ditemukan: ${semuaSiswa.length}`);
-    const sample = semuaSiswa[0];
-    assert(sample.id, 'Siswa harus memiliki ID');
-    assert(sample.nama, 'Siswa harus memiliki nama');
-    assert(sample.nisn, 'Siswa harus memiliki NISN');
-    assert(SBL.nisnValid(sample.nisn), `Format NISN tidak valid: ${sample.nisn}`);
-});
-
-it('Fungsi pencarian siswa harus bekerja berdasarkan nama dan NISN', () => {
-    const hasilNama = SBL.cariSiswa('al');
-    assert(Array.isArray(hasilNama) && hasilNama.length > 0, 'Pencarian nama gagal');
-    const pertama = hasilNama[0];
-    const hasilNisn = SBL.siswaByNisn(pertama.nisn);
-    assert(hasilNisn && hasilNisn.id === pertama.id, 'Pencarian by NISN gagal');
-});
-
-it('Validasi pencegahan duplikasi NISN', () => {
-    const semuaSiswa = SBL.daftarSiswa();
-    const siswa1 = semuaSiswa[0];
-    const siswa2 = semuaSiswa[1];
-    const duplikat = SBL.nisnSudahDipakai(siswa1.nisn, siswa2.id);
-    assert(duplikat && duplikat.id === siswa1.id, 'Deteksi NISN duplikat gagal');
-});
-
-it('Null-safety: Mengakses siswa atau rombel yang tidak ada tidak boleh memicu crash', () => {
-    assert.strictEqual(SBL.siswaById('ID_TIDAK_ADA_99999'), null);
-    assert.strictEqual(SBL.siswaByNisn('9999999999'), null);
-    const kelasKosong = SBL.siswaKelas('KELAS_TIDAK_ADA');
-    assert(Array.isArray(kelasKosong) && kelasKosong.length === 0, 'Harus mengembalikan array kosong');
-    assert.strictEqual(SBL.infoKelas('KELAS_TIDAK_ADA'), null);
-});
-
-// ----------------------------------------------------------------------------
-// GRUP 2: AUTENTIKASI, PERAN & RBAC
-// ----------------------------------------------------------------------------
-console.log('\n--- 2. AUTENTIKASI, PERAN & RBAC ---');
-
-it('Harus memiliki seluruh akun demo peran utama', () => {
-    const akunList = SBL.daftarAkun();
-    const cari = (uname) => akunList.find(a => a.username.toLowerCase() === uname.toLowerCase());
-    
-    assert(cari('admin'), 'Akun admin harus ada');
-    assert(cari('koordinator'), 'Akun koordinator harus ada');
-    assert(cari('pak riki'), 'Akun tentor pak riki harus ada');
-    assert(cari('bu nunuk'), 'Akun wali kelas bu nunuk harus ada');
-});
-
-it('Halaman peran default harus terpetakan dengan benar', () => {
-    assert.strictEqual(SBL.halamanPeran('Admin/TU'), 'ADMIN/dasbor.html');
-    assert.strictEqual(SBL.halamanPeran('Koordinator Program'), 'KOORDINATOR/dasboard.html');
-    assert.strictEqual(SBL.halamanPeran('Tentor/Guru Pendamping'), 'TENTOR/dasbor.html');
-    assert.strictEqual(SBL.halamanPeran('Wali Kelas'), 'WALI-KELAS/dasbor.html');
-});
-
-it('Simulasi otentikasi login: username case-insensitive & verifikasi status aktif', () => {
-    const akunList = SBL.daftarAkun();
-    const admin = akunList.find(a => a.username === 'admin');
-    assert(admin, 'Admin ditemukan');
-    assert.strictEqual(admin.status, 'Aktif');
-    assert.strictEqual(admin.password, 'admin123');
-});
-
-// ----------------------------------------------------------------------------
-// GRUP 3: LOGIKA PRESENSI & PERHITUNGAN STATISTIK
-// ----------------------------------------------------------------------------
-console.log('\n--- 3. PRESENSI & KALKULASI STATISTIK ---');
-
-it('Pencatatan absensi siswa dan pembaruan riwayat', () => {
-    const tgl = '2026-11-09';
-    const idSiswa = 'test_stu_01';
-    
-    // Simpan data absensi
-    const sukses = SBL.setAbsensi(idSiswa, tgl, {
-        status: 'tepat',
-        waktu: '06:15',
-        metode: 'Scan Barcode',
-        oleh: 'Pak Riki'
-    });
-    assert(sukses, 'Pencatatan absensi harus berhasil');
-
-    const dataAbsen = SBL.absensi();
-    assert(dataAbsen[idSiswa], 'Data siswa harus ada dalam rekaman absensi');
-    assert.strictEqual(dataAbsen[idSiswa][tgl].status, 'tepat');
-});
-
-it('Perhitungan statistik harian (Hadir, Sakit, Izin, Alpa)', () => {
-    const tgl = '2026-11-09';
-    const rombel = 'E2-SAINS';
-    const stat = SBL.statistikHari(tgl, rombel);
-    
-    assert(typeof stat.total === 'number', 'Total harus angka');
-    assert(typeof stat.tepat === 'number', 'Tepat waktu harus angka');
-    assert(typeof stat.terlambat === 'number', 'Terlambat harus angka');
-    assert(typeof stat.I === 'number', 'Izin harus angka');
-    assert(typeof stat.S === 'number', 'Sakit harus angka');
-    assert(typeof stat.A === 'number', 'Alpa harus angka');
-});
-
-it('Status masuk & klasifikasi toleransi waktu keterlambatan', () => {
-    const statusTepat = SBL.statusMasuk('05:32');
-    assert.strictEqual(statusTepat, 'tepat');
-
-    const statusTerlambat = SBL.statusMasuk('05:40');
-    assert.strictEqual(statusTerlambat, 'terlambat');
-
-    const statusSangatTerlambat = SBL.statusMasuk('06:00');
-    assert.strictEqual(statusSangatTerlambat, 'sangat_terlambat');
-});
-
-it('Label dan badge status presensi', () => {
-    const labelH = SBL.labelStatus('H', 'tepat');
-    assert.strictEqual(labelH.teks, 'Tepat Waktu');
-    assert.strictEqual(labelH.badge, 'success');
-
-    const labelI = SBL.labelStatus('I');
-    assert.strictEqual(labelI.teks, 'Izin');
-
-    const labelNull = SBL.labelStatus(null);
-    assert.strictEqual(labelNull.teks, 'Belum Presensi');
-});
-
-// ----------------------------------------------------------------------------
-// GRUP 4: SERVERLESS API & HOST PERMISSION
-// ----------------------------------------------------------------------------
-console.log('\n--- 4. SERVERLESS API, DATABASE & HOST SECURITY ---');
-
-const apiHandler = require('../api/index.js');
-
-itAsync('API /api/health mengembalikan status online dan database serverless valid', async () => {
-    return new Promise((resolve, reject) => {
-        const req = {
-            url: '/api/health',
-            method: 'GET',
-            headers: { host: 'localhost:3000' }
-        };
-        let statusCode = 0;
-        let responseHeaders = {};
-        let body = '';
-        const res = {
-            writeHead: (status, h) => { statusCode = status; responseHeaders = h; },
-            setHeader: (k, v) => { responseHeaders[k] = v; },
-            end: (data) => {
-                body = data;
-                try {
-                    assert.strictEqual(statusCode, 200);
-                    const json = JSON.parse(body);
-                    assert.strictEqual(json.status, 'online');
-                    assert(json.database.writable, 'Database harus writable di /tmp');
-                    assert(json.database.total_akun > 0, 'Akun seed harus ada');
-                    assert(json.database.total_siswa > 0, 'Siswa seed harus ada');
-                    resolve();
-                } catch (e) {
-                    reject(e);
-                }
-            }
-        };
-        apiHandler(req, res);
-    });
-});
-
-itAsync('API menolak host asing yang tidak ada dalam ALLOWED_HOSTS', async () => {
-    return new Promise((resolve, reject) => {
-        const req = {
-            url: '/api/health',
-            method: 'GET',
-            headers: { host: 'evil-attacker-site.com' }
-        };
-        let statusCode = 0;
-        const res = {
-            writeHead: (status) => { statusCode = status; },
-            setHeader: () => {},
-            end: (data) => {
-                try {
-                    assert.strictEqual(statusCode, 403, 'Harus mereturn 403 Forbidden untuk host asing');
-                    resolve();
-                } catch (e) {
-                    reject(e);
-                }
-            }
-        };
-        apiHandler(req, res);
-    });
-});
-
-itAsync('API menerima host *.vercel.app dan *.trycloudflare.com', async () => {
-    return new Promise((resolve, reject) => {
-        const req = {
-            url: '/api/health',
-            method: 'GET',
-            headers: { host: 'shobahul-lughoh-demo.vercel.app' }
-        };
-        let statusCode = 0;
-        const res = {
-            writeHead: (status) => { statusCode = status; },
-            setHeader: () => {},
-            end: (data) => {
-                try {
-                    assert.strictEqual(statusCode, 200, 'Host *.vercel.app harus diizinkan');
-                    resolve();
-                } catch (e) {
-                    reject(e);
-                }
-            }
-        };
-        apiHandler(req, res);
-    });
-});
-
-// ----------------------------------------------------------------------------
-// GRUP 5: FILE REPOSITORI & ARTIFAK DEPLOYMENT
-// ----------------------------------------------------------------------------
-console.log('\n--- 5. STRUKTUR FILE & DEPLOYMENT READY ---');
-
-it('File konfigurasi deployment wajib harus ada', () => {
-    assert(fs.existsSync(path.join(__dirname, '..', 'vercel.json')), 'vercel.json wajib ada');
-    assert(fs.existsSync(path.join(__dirname, '..', 'initial_data.json')), 'initial_data.json wajib ada');
-    assert(fs.existsSync(path.join(__dirname, '..', 'local-server.js')), 'local-server.js wajib ada');
-    assert(fs.existsSync(path.join(__dirname, '..', 'api', 'index.js')), 'api/index.js wajib ada');
-    assert(fs.existsSync(path.join(__dirname, '..', 'wsgi.py')), 'wsgi.py wajib ada');
-});
-
-it('File initial_data.json memiliki struktur JSON valid', () => {
-    const raw = fs.readFileSync(path.join(__dirname, '..', 'initial_data.json'), 'utf8');
-    const data = JSON.parse(raw);
-    assert(Array.isArray(data.akun) && data.akun.length >= 10, 'Akun initial_data minimal 10');
-    assert(Array.isArray(data.siswa) && data.siswa.length >= 200, 'Siswa initial_data minimal 200');
-    assert(data.kelas && Object.keys(data.kelas).length >= 6, 'Kelas initial_data minimal 6');
-});
-
-// ----------------------------------------------------------------------------
-// RINGKASAN TEST SUITE
-// ----------------------------------------------------------------------------
-setTimeout(() => {
     console.log('\n====================================================');
-    console.log(`TOTAL PENGUJIAN: ${totalTests}`);
-    console.log(`LULUS          : ${passedTests}`);
-    console.log(`GAGAL          : ${failedTests}`);
+    console.log('TOTAL: ' + (lulus + gagal) + '  LULUS: ' + lulus + '  GAGAL: ' + gagal);
     console.log('====================================================');
-
-    if (failedTests > 0) {
-        console.error('❌ Terdapat pengujian yang GAGAL!');
-        process.exit(1);
-    } else {
-        console.log('🎉 SELURUH PENGUJIAN LULUS 100% (PRODUCTION-READY)!');
-        process.exit(0);
-    }
-}, 50);
+    server.close();
+    try { fs.rmSync(process.env.SBL_DATA_DIR, { recursive: true, force: true }); } catch (e) {}
+    process.exit(gagal ? 1 : 0);
+});

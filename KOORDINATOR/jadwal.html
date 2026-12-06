@@ -184,7 +184,7 @@
             document.getElementById('simTepat').textContent = `${mulai} – ${batasTepat} WIB`;
             document.getElementById('simTelat').textContent = `${hitungMenit(mulai, tol + 1)} – ${batasTelat} WIB`;
             document.getElementById('simSangatTelat').textContent = `${hitungMenit(mulai, maks + 1)} s.d ${akhir} WIB`;
-            document.getElementById('simAlpa').textContent = `${akhir} WIB (Otomatis tercatat Alpa)`;
+            document.getElementById('simAlpa').textContent = `Setelah ${akhir} WIB: siswa tanpa catatan dihitung Alpa otomatis (pada hari sesi)`;
         }
 
         function muatData() {
@@ -229,7 +229,7 @@
 
         function keluarSistem() {
             if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
+                SBL.keluar(); return;
                 window.location.href = '../index.html';
             }
         }

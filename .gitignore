@@ -79,3 +79,6 @@ check_syntax.js
 check_rbac.js
 export_seed.js
 
+
+# Data lokal (penyimpanan pengembangan)
+.data/

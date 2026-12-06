@@ -104,8 +104,16 @@
                             <input type="text" id="profPeran" readonly style="background:#f1f5f9;">
                         </div>
                         <div class="form-group">
-                            <label>Password Baru (Kosongkan jika tidak ingin mengubah)</label>
-                            <input type="password" id="profPassBaru" placeholder="Masukkan password baru..." style="background:#ffffff;">
+                            <label>Kata Sandi Lama (wajib diisi jika ingin mengganti kata sandi)</label>
+                            <input type="password" id="profPassLama" autocomplete="current-password" style="background:#fff;">
+                        </div>
+                        <div class="form-group">
+                            <label>Kata Sandi Baru (min. 6 karakter, kosongkan jika tidak diubah)</label>
+                            <input type="password" id="profPassBaru" autocomplete="new-password" style="background:#fff;">
+                        </div>
+                        <div class="form-group">
+                            <label>Ulangi Kata Sandi Baru</label>
+                            <input type="password" id="profPassUlang" autocomplete="new-password" style="background:#fff;">
                         </div>
                         <div class="form-group">
                             <label>Waktu Masuk Sesi</label>
@@ -123,47 +131,12 @@
     <script src="../data-siswa.js"></script>
     <script>
         SBL.wajibPeran('Koordinator');
-
         function toggleSidebar() {
             const sb = document.getElementById('sidebar');
             if (sb) sb.classList.toggle('sidebar-open');
         }
-
-        const sesi = SBL.akunSesi() || {};
-        document.getElementById('infoPengguna').textContent = sesi.nama || 'Koordinator';
-        document.getElementById('profNama').value = sesi.nama || 'Koordinator Program';
-        document.getElementById('profUser').value = sesi.username || 'koordinator';
-        document.getElementById('profPeran').value = sesi.peran || 'Koordinator Program';
-        document.getElementById('profMasuk').value = sessionStorage.getItem('sesiWaktuMasuk') || new Date().toLocaleString('id-ID');
-
-        document.getElementById('formProfilKoor').addEventListener('submit', function(e) {
-            e.preventDefault();
-            const namaBaru = document.getElementById('profNama').value.trim();
-            const passBaru = document.getElementById('profPassBaru').value;
-            if (!namaBaru) {
-                alert('Nama lengkap tidak boleh kosong!');
-                return;
-            }
-            const semua = SBL.daftarAkun();
-            const idx = semua.findIndex(a => String(a.username).toLowerCase() === String(sesi.username || 'koordinator').toLowerCase());
-            if (idx > -1) {
-                semua[idx].nama = namaBaru;
-                if (passBaru) semua[idx].password = passBaru;
-                SBL.simpanAkun(semua);
-            }
-            sesi.nama = namaBaru;
-            sessionStorage.setItem('penggunaSaatIni', JSON.stringify(sesi));
-            document.getElementById('infoPengguna').textContent = namaBaru;
-            document.getElementById('profPassBaru').value = '';
-            alert('✅ Profil & password berhasil diperbarui!');
-        });
-
-        function keluarSistem() {
-            if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
-                window.location.href = '../index.html';
-            }
-        }
+        function keluarSistem() { if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar(); }
     </script>
+    <script src="../profil-umum.js"></script>
 </body>
 </html>

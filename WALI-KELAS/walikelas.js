@@ -15,33 +15,33 @@ function $(selector) {
     return document.querySelector(selector);
 }
 
+// Profil kelas aktif. Wali Kelas SELALU terkunci ke rombel miliknya (parameter URL diabaikan).
+// Admin & Koordinator boleh memilih kelas lewat ?kelas=...
 function profile() {
     const sesi = SBL.akunSesi() || {};
     const isWali = String(sesi.peran || '').toLowerCase().includes('wali');
     const urlKelas = new URLSearchParams(window.location.search).get('kelas');
     let rombelAktif;
-    if (isWali && sesi.rombel && SBL.infoKelas(sesi.rombel)) {
+    if (isWali) {
         rombelAktif = sesi.rombel;
+    } else if (urlKelas && SBL.infoKelas(urlKelas)) {
+        rombelAktif = urlKelas;
         sessionStorage.setItem('waliKelasAktif', rombelAktif);
     } else {
-        if (urlKelas && SBL.infoKelas(urlKelas)) {
-            sessionStorage.setItem('waliKelasAktif', urlKelas);
-        }
-        rombelAktif = (urlKelas && SBL.infoKelas(urlKelas))
-            ? urlKelas
-            : (sessionStorage.getItem('waliKelasAktif') || sesi.rombel || 'E2-SAINS');
+        rombelAktif = sessionStorage.getItem('waliKelasAktif') || SBL.rombelList()[0] || '';
     }
     const info = SBL.infoKelas(rombelAktif) || {};
     return {
-        nama: info.wali || sesi.nama || 'Wali Kelas',
-        username: sesi.username || info.username || '',
+        nama: isWali ? (info.wali || sesi.nama || 'Wali Kelas') : (info.wali || 'Wali Kelas'),
+        username: sesi.username || '',
+        peran: sesi.peran || '',
+        isWali: isWali,
         rombel: rombelAktif
     };
 }
 
 function classStudents() {
-    const p = profile();
-    return SBL.siswaKelas(p.rombel);
+    return SBL.siswaKelas(profile().rombel);
 }
 
 function today() {
@@ -55,9 +55,7 @@ function pad(n) {
 function monthName(yyyy_mm) {
     if (!yyyy_mm) return '';
     const parts = yyyy_mm.split('-');
-    const y = parts[0];
-    const m = parseInt(parts[1], 10) - 1;
-    return (BULAN[m] || '') + ' ' + y;
+    return (BULAN[parseInt(parts[1], 10) - 1] || '') + ' ' + parts[0];
 }
 
 function predikat(val) {
@@ -71,10 +69,6 @@ function predikat(val) {
 
 function ld(key, def) {
     return SBL.baca(key, def);
-}
-
-function sv(key, val) {
-    return SBL.tulis(key, val);
 }
 
 function att() {
@@ -96,19 +90,10 @@ function toast(msg) {
     }, 2500);
 }
 
-function stat(idSiswa, bulan, attData) {
-    const r = (attData || att())[idSiswa] || {};
-    const c = { H: 0, I: 0, S: 0, A: 0, n: 0, pct: 0 };
-    Object.keys(r).forEach(function (tgl) {
-        if (bulan && tgl.indexOf(bulan) !== 0) return;
-        const e = r[tgl];
-        if (e && c[e.s] !== undefined) {
-            c[e.s]++;
-            c.n++;
-        }
-    });
-    c.pct = c.n ? Math.round((c.H / c.n) * 100) : 0;
-    return c;
+// Statistik kehadiran bulanan. Hari sesi tanpa catatan dihitung Alpa (otomatis).
+function stat(idSiswa, bulan) {
+    const c = SBL.statistikSiswa(idSiswa, bulan);
+    return { H: c.H, I: c.I, S: c.S, A: c.A, n: c.n, pct: c.persen, tepat: c.tepat, terlambat: c.terlambat, sangat_terlambat: c.sangat_terlambat, alpaOtomatis: c.alpaOtomatis };
 }
 
 function charGrade(idSiswa, bulan) {
@@ -148,9 +133,9 @@ function layout(activeMenu) {
                     <span class="nav-icon">🏠</span>
                     <span class="nav-label">Portal Wali Kelas</span>
                 </a>
-                <a href="${cetakHref}" class="nav-item ${activeMenu === 'kelas' ? 'active' : ''}">
+                <a href="${esc(cetakHref)}" class="nav-item ${activeMenu === 'kelas' ? 'active' : ''}">
                     <span class="nav-icon">🏫</span>
-                    <span class="nav-label">Dasbor ${SBL.esc(info.label || prof.rombel)}</span>
+                    <span class="nav-label">Dasbor ${esc(info.label || prof.rombel)}</span>
                 </a>
                 <a href="detail-siswa.html" class="nav-item ${activeMenu === 'detail-siswa' ? 'active' : ''}">
                     <span class="nav-icon">👤</span>
@@ -159,6 +144,10 @@ function layout(activeMenu) {
                 <a href="unduh-laporan.html" class="nav-item ${activeMenu === 'unduh-laporan' ? 'active' : ''}">
                     <span class="nav-icon">📥</span>
                     <span class="nav-label">Unduh Laporan</span>
+                </a>
+                <a href="profil.html" class="nav-item ${activeMenu === 'profil' ? 'active' : ''}">
+                    <span class="nav-icon">⚙️</span>
+                    <span class="nav-label">Profil & Kata Sandi</span>
                 </a>
 
                 <a href="javascript:void(0)" class="nav-item nav-logout" onclick="keluarSistem()">
@@ -179,20 +168,16 @@ function layout(activeMenu) {
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
                 </button>
                 <div style="font-weight:700; font-size:15px; color:#0b4a33;">
-                    Portal Wali Kelas — ${SBL.esc(info.label || prof.rombel)}
+                    Portal Wali Kelas — ${esc(info.label || prof.rombel)}
                 </div>
                 <div class="topbar-right">
-                    <div class="topbar-notif" title="Notifikasi Sistem">
-                        <span class="notif-bell">🔔</span>
-                        <span class="notif-dot"></span>
-                    </div>
                     <div class="topbar-user">
                         <div class="user-avatar">
                             <span class="avatar-peci">👳</span>
                         </div>
                         <div class="user-info">
-                            <span class="user-name">${SBL.esc(prof.nama)}</span>
-                            <span class="user-role">Wali Kelas ${SBL.esc(info.label || prof.rombel)}</span>
+                            <span class="user-name">${esc(prof.nama)}</span>
+                            <span class="user-role">Wali Kelas ${esc(info.label || prof.rombel)}</span>
                         </div>
                         <span class="user-chevron">▾</span>
                     </div>
@@ -203,8 +188,5 @@ function layout(activeMenu) {
 }
 
 function keluarSistem() {
-    if (confirm('Yakin ingin keluar dari sistem?')) {
-        sessionStorage.clear();
-        window.location.href = '../index.html';
-    }
+    if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar();
 }

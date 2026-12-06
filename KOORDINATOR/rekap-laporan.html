@@ -110,8 +110,15 @@
                     </div>
 
                     <div class="no-print" style="background:#f8fafc; padding:18px; border-radius:16px; border:1px solid #e2e8f0; margin:20px 0 24px; display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
+                        <div class="form-group" style="margin-bottom:0; min-width:170px;">
+                            <label>Jenis Laporan</label>
+                            <select id="pilihMode">
+                                <option value="harian">Harian (per tanggal)</option>
+                                <option value="bulanan">Bulanan (rekap per siswa)</option>
+                            </select>
+                        </div>
                         <div class="form-group" style="margin-bottom:0; min-width:180px;">
-                            <label>Pilih Tanggal Presensi</label>
+                            <label>Pilih Tanggal (bulan dari tanggal ini untuk laporan bulanan)</label>
                             <input type="date" id="pilihTgl">
                         </div>
                         <div class="form-group" style="margin-bottom:0; min-width:200px;">
@@ -175,31 +182,63 @@
         const selRombel = document.getElementById('pilihRombel');
         selRombel.innerHTML += SBL.rombelList().map(function (k) {
             const inf = SBL.infoKelas(k) || {};
-            return `<option value="${k}">${inf.label || k} (${k})</option>`;
+            return `<option value="${SBL.esc(k)}">${SBL.esc(inf.label || k)} (${SBL.esc(k)})</option>`;
         }).join('');
+        selRombel.options[0].textContent = 'Semua Rombel (' + SBL.rombelList().length + ' Kelas)';
 
         let hasilFilter = [];
+        let modeAktif = 'harian';
+
+        function teksStatus(e) {
+            if (!e || !e.s) return 'Belum Presensi';
+            if (e.s === 'H') {
+                if (e.status === 'sangat_terlambat') return 'Sangat Terlambat';
+                if (e.status === 'terlambat') return 'Terlambat';
+                return 'Tepat Waktu';
+            }
+            return e.s === 'I' ? 'Izin' : e.s === 'S' ? 'Sakit' : e.otomatis ? 'Alpa (otomatis)' : 'Alpa';
+        }
+
+        function lencana(e) {
+            if (!e || !e.s) return '<span style="color:#94a3b8;font-weight:600;">Belum Presensi</span>';
+            if (e.s === 'H') {
+                if (e.status === 'sangat_terlambat') return '<span class="badge-sangat-terlambat">Sangat Terlambat</span>';
+                if (e.status === 'terlambat') return '<span class="badge-terlambat">Terlambat</span>';
+                return '<span class="badge-tepat">Tepat Waktu</span>';
+            }
+            if (e.s === 'I') return '<span class="badge-status" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Izin</span>';
+            if (e.s === 'S') return '<span class="badge-status" style="background:#fff7ed;color:#c2410c;border:1px solid #ffedd5;">Sakit</span>';
+            return '<span class="badge-status" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Alpa' + (e.otomatis ? ' (otomatis)' : '') + '</span>';
+        }
 
         function muatLaporan() {
+            modeAktif = document.getElementById('pilihMode').value;
             const tgl = inputTgl.value || SBL.hariIni();
             const rombel = selRombel.value;
-            const statusFilter = document.getElementById('pilihStatus').value;
-            const abs = SBL.absensi();
-
             document.getElementById('labelSubJudul').textContent =
-                `Tanggal: ${SBL.tanggalIndo(tgl)} | Rombel: ${rombel || 'Semua Kelas'} | Program: Shobahul Lughoh`;
+                (modeAktif === 'bulanan' ? 'Rekap Bulanan: ' + tgl.slice(0, 7) : 'Tanggal: ' + SBL.tanggalIndo(tgl)) +
+                ' | Rombel: ' + (rombel || 'Semua Kelas') + ' | Program: Shobahul Lughoh';
+            if (modeAktif === 'bulanan') muatBulanan(tgl, rombel); else muatHarian(tgl, rombel);
+        }
+
+        function setHead(kolom) {
+            document.querySelector('#tabelLaporan').closest('table').querySelector('thead').innerHTML =
+                '<tr>' + kolom.map(function (k) { return '<th>' + k + '</th>'; }).join('') + '</tr>';
+        }
+
+        function muatHarian(tgl, rombel) {
+            setHead(['No', 'NISN', 'Nama Siswa', 'Rombel', 'Jam Scan', 'Status', 'Keterangan', 'Petugas']);
+            const statusFilter = document.getElementById('pilihStatus').value;
+            SBL.muatRentang(tgl, tgl);
 
             hasilFilter = SBL.daftarSiswa().filter(function (s) {
                 if (rombel && s.program !== rombel) return false;
-
-                const e = (abs[s.id] || {})[tgl] || {};
+                const e = SBL.entriHari(s.id, tgl) || {};
                 const st = e.s || 'belum';
-
                 if (statusFilter === 'tepat' && (st !== 'H' || e.status !== 'tepat')) return false;
                 if (statusFilter === 'terlambat' && (st !== 'H' || e.status !== 'terlambat')) return false;
                 if (statusFilter === 'sangat_terlambat' && (st !== 'H' || e.status !== 'sangat_terlambat')) return false;
                 if (statusFilter && !['tepat', 'terlambat', 'sangat_terlambat'].includes(statusFilter) && st !== statusFilter) return false;
-
                 return true;
             });
 
@@ -208,87 +247,84 @@
                 tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:26px;color:#64748b;font-style:italic;">Tidak ada data yang sesuai filter pencarian.</td></tr>';
                 return;
             }
-
             tbody.innerHTML = hasilFilter.map(function (s, idx) {
-                const e = (abs[s.id] || {})[tgl] || {};
-                const st = e.s || '-';
-
-                let badge = '<span style="color:#94a3b8;font-weight:600;">Belum Presensi</span>';
-                if (st === 'H') {
-                    if (e.status === 'sangat_terlambat') badge = '<span class="badge-sangat-terlambat">Sangat Terlambat</span>';
-                    else if (e.status === 'terlambat') badge = '<span class="badge-terlambat">Terlambat</span>';
-                    else badge = '<span class="badge-tepat">Tepat Waktu</span>';
-                } else if (st === 'I') badge = '<span class="badge-status" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Izin</span>';
-                else if (st === 'S') badge = '<span class="badge-status" style="background:#fff7ed;color:#c2410c;border:1px solid #ffedd5;">Sakit</span>';
-                else if (st === 'A') badge = '<span class="badge-status" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Alpa</span>';
-
+                const e = SBL.entriHari(s.id, tgl) || {};
                 return `
                 <tr>
                     <td>${idx + 1}</td>
                     <td style="font-family:monospace;font-size:13px;font-weight:600;">${SBL.esc(s.nisn)}</td>
                     <td><strong>${SBL.esc(s.nama)}</strong></td>
                     <td><span class="badge-siswa">${SBL.esc(s.program)}</span></td>
-                    <td>${e.waktu ? e.waktu + ' WIB' : '-'}</td>
-                    <td>${badge}</td>
+                    <td>${e.waktu && e.waktu !== '-' ? SBL.esc(e.waktu) + ' WIB' : '-'}</td>
+                    <td>${lencana(e)}</td>
                     <td><small style="color:#64748b;">${SBL.esc(e.alasan || e.n || '-')}</small></td>
                     <td><small style="color:#0f8049;font-weight:700;">${SBL.esc(e.oleh || '-')}</small></td>
-                </tr>
-            `;
+                </tr>`;
             }).join('');
         }
 
-        // Ekspor CSV Nyata
-        function eksporCsv() {
-            if (hasilFilter.length === 0) {
-                alert('Tidak ada data untuk diekspor!');
+        function muatBulanan(tgl, rombel) {
+            setHead(['No', 'NISN', 'Nama Siswa', 'Rombel', 'Hadir', 'Terlambat', 'Izin / Sakit', 'Alpa', '% Hadir']);
+            const bulan = tgl.slice(0, 7);
+            hasilFilter = SBL.daftarSiswa().filter(function (s) { return !rombel || s.program === rombel; }).map(function (s) {
+                return { s: s, st: SBL.statistikSiswa(s.id, bulan) };
+            });
+            const tbody = document.getElementById('tabelLaporan');
+            const jumlahSesi = SBL.tanggalSesi(bulan + '-01', bulan + '-31').length;
+            if (!hasilFilter.length) {
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:26px;color:#64748b;font-style:italic;">Tidak ada data.</td></tr>';
                 return;
             }
+            document.getElementById('labelSubJudul').textContent += ' | Hari sesi tercatat: ' + jumlahSesi;
+            tbody.innerHTML = hasilFilter.map(function (r, idx) {
+                const warna = r.st.n && r.st.persen < 75 ? '#d97706' : '#0f8049';
+                return `
+                <tr>
+                    <td>${idx + 1}</td>
+                    <td style="font-family:monospace;font-size:13px;font-weight:600;">${SBL.esc(r.s.nisn)}</td>
+                    <td><strong>${SBL.esc(r.s.nama)}</strong></td>
+                    <td><span class="badge-siswa">${SBL.esc(r.s.program)}</span></td>
+                    <td>${r.st.H}</td>
+                    <td>${r.st.terlambat + r.st.sangat_terlambat}</td>
+                    <td>${r.st.I + r.st.S}</td>
+                    <td>${r.st.A}${r.st.alpaOtomatis ? ' <small style="color:#94a3b8;">(' + r.st.alpaOtomatis + ' otomatis)</small>' : ''}</td>
+                    <td><strong style="color:${warna}">${r.st.n ? r.st.persen + '%' : '-'}</strong></td>
+                </tr>`;
+            }).join('');
+        }
 
+        // Cegah injeksi rumus saat CSV dibuka di Excel
+        function aman(v) {
+            const t = String(v === null || v === undefined ? '' : v);
+            return /^[=+\-@\t\r]/.test(t) ? "'" + t : t;
+        }
+
+        function eksporCsv() {
+            if (hasilFilter.length === 0) { alert('Tidak ada data untuk diekspor!'); return; }
             const tgl = inputTgl.value || SBL.hariIni();
-            const abs = SBL.absensi();
-
-            const escapeCell = val => `"${String(val || '').replace(/"/g, '""')}"`;
-
-            const headers = ['No', 'NISN', 'Nama Siswa', 'Kelas / Rombel', 'Tanggal', 'Jam Scan', 'Status Presensi', 'Keterangan / Alasan', 'Petugas Tentor'];
-            const baris = [headers.map(escapeCell).join(';')];
-
-            hasilFilter.forEach(function (s, idx) {
-                const e = (abs[s.id] || {})[tgl] || {};
-                let statusTeks = 'Belum Presensi';
-                if (e.s === 'H') {
-                    if (e.status === 'sangat_terlambat') statusTeks = 'Sangat Terlambat';
-                    else if (e.status === 'terlambat') statusTeks = 'Terlambat';
-                    else statusTeks = 'Tepat Waktu';
-                } else if (e.s === 'I') statusTeks = 'Izin';
-                else if (e.s === 'S') statusTeks = 'Sakit';
-                else if (e.s === 'A') statusTeks = 'Alpa';
-
-                baris.push([
-                    idx + 1,
-                    '="' + s.nisn + '"', // agar angka 0 di depan NISN tidak hilang di Excel
-                    s.nama,
-                    s.program,
-                    tgl,
-                    e.waktu ? e.waktu + ' WIB' : '-',
-                    statusTeks,
-                    e.alasan || e.n || '-',
-                    e.oleh || '-'
-                ].map(escapeCell).join(';'));
-            });
-
-            const csvContent = '\ufeff' + baris.join('\r\n');
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const q = function (val) { return '"' + String(val).replace(/"/g, '""') + '"'; };
+            let headers, baris;
+            if (modeAktif === 'bulanan') {
+                headers = ['No', 'NISN', 'Nama Siswa', 'Rombel', 'Bulan', 'Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpa', '% Hadir'];
+                baris = hasilFilter.map(function (r, i) {
+                    return [i + 1, '="' + r.s.nisn + '"', aman(r.s.nama), r.s.program, tgl.slice(0, 7), r.st.H, r.st.terlambat + r.st.sangat_terlambat, r.st.I, r.st.S, r.st.A, r.st.n ? r.st.persen + '%' : '-'];
+                });
+            } else {
+                headers = ['No', 'NISN', 'Nama Siswa', 'Rombel', 'Tanggal', 'Jam Scan', 'Status Presensi', 'Keterangan / Alasan', 'Petugas'];
+                baris = hasilFilter.map(function (s, i) {
+                    const e = SBL.entriHari(s.id, tgl) || {};
+                    return [i + 1, '="' + s.nisn + '"', aman(s.nama), s.program, tgl, e.waktu && e.waktu !== '-' ? e.waktu + ' WIB' : '-', teksStatus(e), aman(e.alasan || e.n || '-'), aman(e.oleh || '-')];
+                });
+            }
+            const csv = '﻿' + [headers.map(q).join(';')].concat(baris.map(function (r) { return r.map(q).join(';'); })).join('\r\n');
             const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = `Laporan_Shobahul_Lughoh_${tgl}.csv`;
+            link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+            link.download = 'Laporan_Shobahul_Lughoh_' + (modeAktif === 'bulanan' ? tgl.slice(0, 7) : tgl) + '.csv';
             link.click();
         }
 
         function keluarSistem() {
-            if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
-                window.location.href = '../index.html';
-            }
+            if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar();
         }
 
         muatLaporan();

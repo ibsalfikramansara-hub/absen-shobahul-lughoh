@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dasbor Kelas · صَبَاحُ اللُّغَةِ</title>
+<link rel="stylesheet" href="walikelas.css">
+<style>
+    .tren { display:flex; align-items:flex-end; gap:10px; height:170px; padding:8px 4px 0; }
+    .tren .kol { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; min-width:34px; }
+    .tren .batang { width:100%; max-width:56px; height:130px; display:flex; flex-direction:column-reverse; border-radius:8px; overflow:hidden; background:#eef2f0; }
+    .tren .batang i { display:block; width:100%; }
+    .tren small { font-size:11px; color:#64748b; text-align:center; line-height:1.2; }
+    .legenda { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:#475569; margin-top:10px; }
+    .legenda b { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+    .perhatian { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 14px; border:1px solid #fecaca; background:#fef2f2; border-radius:12px; margin-bottom:10px; }
+    .notif-koor { padding:10px 14px; border-left:4px solid #d97706; background:#fffbeb; border-radius:10px; margin-bottom:8px; font-size:13.5px; }
+    .lencana { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+    .persen-besar { font-size:30px; font-weight:800; color:#0f8049; }
+    textarea.catatan { width:100%; min-height:110px; padding:12px; border:1px solid #cbd5e1; border-radius:12px; font-family:inherit; font-size:14px; }
+    @media print { .tren, .legenda { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div id="app-header"></div>
+<main>
+    <h2 id="judul">Dasbor Kelas</h2>
+    <p class="sub" id="sub">Memuat…</p>
+
+    <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;">
+            <div>
+                <div style="font-size:13px;color:var(--m);">Wali Kelas</div>
+                <div style="font-size:21px;font-weight:800;color:var(--p-dark);" id="namaWali">-</div>
+                <div style="font-size:13.5px;color:var(--m);" id="infoKelas">-</div>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-size:13px;color:var(--m);">Kehadiran bulan ini</div>
+                <div class="persen-besar" id="persenBulan">-</div>
+                <div style="font-size:12px;color:var(--m);" id="ketBulan"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cards" id="kartuHariIni"></div>
+
+    <div class="card">
+        <h3 style="margin-top:0">Tren Kehadiran — 7 Hari Sesi Terakhir</h3>
+        <div class="tren" id="tren"></div>
+        <div class="legenda">
+            <span><b style="background:#10b981"></b>Tepat waktu</span>
+            <span><b style="background:#f59e0b"></b>Terlambat</span>
+            <span><b style="background:#3b82f6"></b>Izin / Sakit</span>
+            <span><b style="background:#ef4444"></b>Alpa</span>
+        </div>
+    </div>
+
+    <div class="card" id="kotakNotif" style="display:none;">
+        <h3 style="margin-top:0">🔔 Peringatan dari Koordinator</h3>
+        <div id="daftarNotif"></div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0">⚠️ Siswa Perlu Perhatian (bulan ini)</h3>
+        <p class="sub" style="margin-top:0">Terlambat ≥ 3 kali atau Alpa ≥ 2 kali pada bulan berjalan. Dihitung dari data presensi sebenarnya.</p>
+        <div id="daftarPerhatian"></div>
+    </div>
+
+    <div class="card">
+        <div class="bar noprint" style="justify-content:space-between;">
+            <h3 style="margin:0">Presensi Hari Ini</h3>
+            <label style="margin:0;">Cari<input id="cariHariIni" placeholder="Nama atau NISN…"></label>
+        </div>
+        <div class="tw"><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Waktu</th><th>Status</th><th>Dicatat Oleh</th></tr></thead><tbody id="tbHariIni"></tbody></table></div>
+    </div>
+
+    <div class="card">
+        <div class="bar noprint" style="justify-content:space-between;">
+            <h3 style="margin:0">Rekap Bulanan Kelas</h3>
+            <div class="bar" style="margin:0;">
+                <label style="margin:0;">Bulan<input type="month" id="bulanRekap"></label>
+                <button id="btnCsv" class="sec">📥 Unduh CSV</button>
+                <button id="btnCetak">🖨️ Cetak</button>
+            </div>
+        </div>
+        <div class="tw"><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Hadir</th><th>Terlambat</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>% Hadir</th></tr></thead><tbody id="tbRekap"></tbody></table></div>
+        <p class="sub" style="margin-bottom:0;">Hari sesi tanpa catatan kehadiran dihitung <strong>Alpa</strong> secara otomatis setelah jam kegiatan berakhir (hari libur tidak dihitung).</p>
+    </div>
+
+    <div class="card noprint">
+        <h3 style="margin-top:0">📝 Catatan Wali Kelas</h3>
+        <textarea class="catatan" id="catatan" placeholder="Tulis catatan pembinaan untuk kelas ini…"></textarea>
+        <div class="bar" style="margin-top:10px;"><button id="btnSimpanCatatan">💾 Simpan Catatan</button></div>
+    </div>
+</main>
+
+<script src="../data-siswa.js"></script>
+<script src="walikelas.js"></script>
+<script>
+layout('kelas');
+const prof = profile();
+const kode = prof.rombel;
+const info = SBL.infoKelas(kode);
+if (!info) { document.querySelector('main').innerHTML = '<div class="card"><h3>Kelas tidak ditemukan</h3><p>Akun Anda belum terhubung ke rombel. Hubungi Admin.</p></div>'; throw new Error('rombel tidak ada'); }
+
+document.getElementById('judul').textContent = 'Dasbor Kelas ' + info.label;
+document.getElementById('namaWali').textContent = info.wali || prof.nama;
+document.getElementById('infoKelas').textContent = info.label + ' · ' + (info.jabatan || '') + ' · Kode ' + kode;
+
+const bulanIni = SBL.hariIni().slice(0, 7);
+document.getElementById('bulanRekap').value = bulanIni;
+
+function labelStatus(e) {
+    if (!e || !e.s) return '<span style="color:#94a3b8;font-weight:600;">Belum Presensi</span>';
+    const l = SBL.labelStatus(e.s, e.status);
+    return '<span class="lencana" style="background:' + l.bg + ';color:' + l.warna + ';">' + esc(l.teks) + (e.otomatis ? ' (otomatis)' : '') + '</span>';
+}
+
+function renderKartu() {
+    const tgl = SBL.hariIni();
+    document.getElementById('sub').textContent = SBL.tanggalIndo(tgl) + ' · data sinkron dengan scanner Tentor';
+    const s = SBL.statistikHari(tgl, kode);
+    const hadir = s.tepat + s.terlambat + s.sangat_terlambat;
+    const kartu = [
+        ['Total Siswa', s.total], ['Hadir Tepat Waktu', s.tepat], ['Terlambat', s.terlambat + s.sangat_terlambat],
+        ['Izin / Sakit', s.I + s.S], [s.alpaOtomatis || SBL.sesiSelesai(tgl) ? 'Alpa' : 'Alpa (tercatat)', s.A], ['Belum Presensi', s.belum]
+    ];
+    document.getElementById('kartuHariIni').innerHTML = kartu.map(function (k) {
+        return '<div class="stat"><b>' + k[1] + '</b><span>' + k[0] + '</span></div>';
+    }).join('');
+    return hadir;
+}
+
+function renderTren() {
+    const hari = SBL.hariIni();
+    const tglSesi = SBL.tanggalSesi(SBL.geser(hari, -60), hari).filter(function (t) { return t < hari || SBL.sesiSelesai(t) || true; }).slice(-7);
+    const el = document.getElementById('tren');
+    if (!tglSesi.length) { el.innerHTML = '<p class="sub">Belum ada hari sesi yang tercatat.</p>'; return; }
+    el.innerHTML = tglSesi.map(function (t) {
+        const s = SBL.statistikHari(t, kode);
+        const tot = s.total || 1;
+        const seg = [['#10b981', s.tepat], ['#f59e0b', s.terlambat + s.sangat_terlambat], ['#3b82f6', s.I + s.S], ['#ef4444', s.A]];
+        const hadir = s.tepat + s.terlambat + s.sangat_terlambat;
+        return '<div class="kol" title="' + SBL.tanggalIndo(t) + ': hadir ' + hadir + ' dari ' + s.total + '"><div class="batang">' +
+            seg.map(function (g) { return '<i style="height:' + (g[1] / tot * 100) + '%;background:' + g[0] + '"></i>'; }).join('') +
+            '</div><small>' + t.slice(8) + '/' + t.slice(5, 7) + '<br>' + Math.round(hadir / tot * 100) + '%</small></div>';
+    }).join('');
+}
+
+function renderBulanIni() {
+    const siswa = SBL.siswaKelas(kode);
+    let H = 0, N = 0;
+    siswa.forEach(function (s) { const c = stat(s.id, bulanIni); H += c.H; N += c.n; });
+    document.getElementById('persenBulan').textContent = N ? Math.round(H / N * 100) + '%' : '-';
+    document.getElementById('ketBulan').textContent = monthName(bulanIni) + ' · ' + SBL.tanggalSesi(bulanIni + '-01', bulanIni + '-31').length + ' hari sesi';
+}
+
+function renderPerhatian() {
+    const list = [];
+    SBL.siswaKelas(kode).forEach(function (s) {
+        const c = stat(s.id, bulanIni);
+        const telat = c.terlambat + c.sangat_terlambat;
+        if (telat >= 3 || c.A >= 2) list.push({ s: s, telat: telat, alpa: c.A });
+    });
+    list.sort(function (a, b) { return (b.telat + b.alpa * 2) - (a.telat + a.alpa * 2); });
+    const el = document.getElementById('daftarPerhatian');
+    el.innerHTML = list.length ? list.map(function (x) {
+        return '<div class="perhatian"><div><strong>' + esc(x.s.nama) + '</strong><div style="font-size:12.5px;color:#7f1d1d;">NISN ' + esc(x.s.nisn) + ' · ' +
+            x.telat + 'x terlambat · ' + x.alpa + 'x alpa bulan ini</div></div>' +
+            '<a href="detail-siswa.html?id=' + encodeURIComponent(x.s.id) + '" class="noprint" style="font-weight:700;color:#0f8049;">Buka detail →</a></div>';
+    }).join('') : '<p class="sub" style="margin:0;">Alhamdulillah, tidak ada siswa yang memenuhi kriteria bulan ini.</p>';
+}
+
+function renderNotif() {
+    const list = SBL.ambilNotifikasiWali(kode);
+    document.getElementById('kotakNotif').style.display = list.length ? 'block' : 'none';
+    document.getElementById('daftarNotif').innerHTML = list.slice(0, 6).map(function (n) {
+        return '<div class="notif-koor"><strong>' + esc(n.namaSiswa) + '</strong> — ' + esc(n.pesan) +
+            ' <span style="color:#64748b;font-size:11.5px;">(' + esc(n.tanggal) + ' · ' + esc(n.oleh) + ')</span></div>';
+    }).join('');
+}
+
+function renderHariIni() {
+    const tgl = SBL.hariIni();
+    const cari = document.getElementById('cariHariIni').value.toLowerCase().trim();
+    const daftar = SBL.siswaKelas(kode).filter(function (s) {
+        return !cari || s.nama.toLowerCase().includes(cari) || String(s.nisn).includes(cari);
+    });
+    document.getElementById('tbHariIni').innerHTML = daftar.map(function (s, i) {
+        const e = SBL.entriHari(s.id, tgl);
+        return '<tr><td>' + (i + 1) + '</td><td style="font-family:monospace;">' + esc(s.nisn) + '</td><td><strong>' + esc(s.nama) + '</strong></td><td>' +
+            (e && e.waktu && e.waktu !== '-' ? esc(e.waktu) + ' WIB' : '-') + '</td><td>' + labelStatus(e) + '</td><td><small>' + esc((e && e.oleh) || '-') + '</small></td></tr>';
+    }).join('') || '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px;">Tidak ada data.</td></tr>';
+}
+
+let barisRekap = [];
+function renderRekap() {
+    const bulan = document.getElementById('bulanRekap').value || bulanIni;
+    barisRekap = SBL.siswaKelas(kode).map(function (s) {
+        const c = SBL.statistikSiswa(s.id, bulan);
+        return { s: s, c: c };
+    });
+    document.getElementById('tbRekap').innerHTML = barisRekap.map(function (r, i) {
+        const warna = r.c.n && r.c.persen < 75 ? '#d97706' : '#0f8049';
+        return '<tr><td>' + (i + 1) + '</td><td style="font-family:monospace;">' + esc(r.s.nisn) + '</td><td><strong>' + esc(r.s.nama) + '</strong></td>' +
+            '<td>' + r.c.H + '</td><td>' + (r.c.terlambat + r.c.sangat_terlambat) + '</td><td>' + r.c.I + '</td><td>' + r.c.S + '</td>' +
+            '<td>' + r.c.A + (r.c.alpaOtomatis ? ' <small style="color:#94a3b8;">(' + r.c.alpaOtomatis + ' otomatis)</small>' : '') + '</td>' +
+            '<td><strong style="color:' + warna + '">' + (r.c.n ? r.c.persen + '%' : '-') + '</strong></td></tr>';
+    }).join('') || '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:18px;">Tidak ada siswa di kelas ini.</td></tr>';
+}
+
+function renderSemua() { renderKartu(); renderTren(); renderBulanIni(); renderPerhatian(); renderNotif(); renderHariIni(); renderRekap(); }
+
+document.getElementById('cariHariIni').addEventListener('input', renderHariIni);
+document.getElementById('bulanRekap').addEventListener('change', renderRekap);
+document.getElementById('btnCetak').onclick = function () { window.print(); };
+document.getElementById('btnCsv').onclick = function () {
+    const bulan = document.getElementById('bulanRekap').value || bulanIni;
+    const q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+    const aman = function (v) { return /^[=+\-@\t\r]/.test(String(v)) ? "'" + v : v; };
+    const head = ['No', 'NISN', 'Nama', 'Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpa', '% Hadir'];
+    const baris = barisRekap.map(function (r, i) {
+        return [i + 1, '="' + r.s.nisn + '"', aman(r.s.nama), r.c.H, r.c.terlambat + r.c.sangat_terlambat, r.c.I, r.c.S, r.c.A, r.c.n ? r.c.persen + '%' : '-'];
+    });
+    const csv = '﻿' + [[q('Rekap ' + info.label + ' - ' + monthName(bulan))], head.map(q)].concat(baris.map(function (r) { return r.map(q); })).map(function (r) { return r.join(';'); }).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'rekap-' + kode + '-' + bulan + '.csv';
+    a.click();
+};
+
+document.getElementById('catatan').value = SBL.ambilCatatan(kode) || '';
+document.getElementById('btnSimpanCatatan').onclick = function () {
+    SBL.simpanCatatan(kode, document.getElementById('catatan').value);
+    SBL.tunggu().then(function () { toast('Catatan tersimpan ✓'); });
+};
+
+renderSemua();
+SBL.mulaiSinkron(renderSemua, 20);
+</script>
+</body>
+</html>

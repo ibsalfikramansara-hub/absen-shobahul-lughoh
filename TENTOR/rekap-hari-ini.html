@@ -173,7 +173,7 @@
 
         function keluarSistem() {
             if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
+                SBL.keluar(); return;
                 window.location.href = '../index.html';
             }
         }
@@ -184,7 +184,7 @@
             document.getElementById('totTepat').textContent = stat.tepat;
             document.getElementById('totTelat').textContent = stat.terlambat;
             document.getElementById('totSangatTelat').textContent = stat.sangat_terlambat || 0;
-            document.getElementById('totBelum').textContent = stat.belum;
+            document.getElementById('totBelum').textContent = stat.belum + (stat.alpaOtomatis || 0);
 
             const cari = document.getElementById('cariTeks').value.toLowerCase().trim();
             const filStatus = document.getElementById('filterStatus').value;
@@ -194,7 +194,7 @@
             const daftar = SBL.daftarSiswa().filter(function (s) {
                 if (filRombel && s.program !== filRombel) return false;
 
-                const e = (abs[s.id] || {})[tgl] || {};
+                const e = SBL.entriHari(s.id, tgl) || {};
                 const st = e.s || 'belum';
 
                 if (filStatus === 'tepat' && (st !== 'H' || e.status !== 'tepat')) return false;
@@ -218,7 +218,7 @@
             }
 
             tbody.innerHTML = daftar.map(function (s, idx) {
-                const e = (abs[s.id] || {})[tgl] || {};
+                const e = SBL.entriHari(s.id, tgl) || {};
                 const st = e.s || '-';
                 let tag = '<span style="color:#94a3b8;font-weight:600;">Belum Hadir</span>';
 
@@ -255,6 +255,7 @@
         document.getElementById('filterStatus').addEventListener('change', muatRekap);
         document.getElementById('filterRombel').addEventListener('change', muatRekap);
         muatRekap();
+        SBL.mulaiSinkron(muatRekap, 15);
     </script>
 </body>
 </html>

@@ -1821,3 +1821,5 @@ tr:hover td {
     object-fit: contain;
     display: inline-block;
 }
+/* Lonceng notifikasi dekoratif: titik merah disembunyikan (belum ada fitur notifikasi di topbar) */
+.notif-dot { display: none !important; }

@@ -17,7 +17,7 @@ echo.
 echo   [1] Jalankan Server Lokal (http://localhost:3000)
 echo   [2] Jalankan Automated Unit Test Suite (100%% Test Coverage)
 echo   [3] Unggah dan Sinkronisasi ke GitHub + Auto-Deploy Vercel
-echo   [4] Backup / Ekspor Data Master ke JSON (initial_data.json)
+echo   [4] Petunjuk Backup Data (diunduh dari menu Admin)
 echo   [5] Online-kan Server ke Internet via Cloudflare Tunnel (Darurat)
 echo   [0] Keluar
 echo.
@@ -81,13 +81,13 @@ goto MENU
 :RUN_EXPORT
 cls
 echo ============================================================================
-echo   [4] BACKUP / EKSPOR DATA MASTER KE initial_data.json
+echo   [4] PETUNJUK BACKUP DATA
 echo ============================================================================
 echo.
-call node export_seed.js
+REM (ekspor lama dihapus: data kini tersimpan di server)
 echo.
-echo [OK] Data master berhasil diekspor ke file initial_data.json!
-echo Berkas ini siap digunakan sebagai data seed bawaan di server Vercel.
+echo Login sebagai Admin ^> Pengaturan Sistem ^> tombol "Unduh Cadangan Data (JSON)".
+echo Simpan berkas JSON tersebut secara berkala di tempat aman.
 echo.
 pause
 goto MENU

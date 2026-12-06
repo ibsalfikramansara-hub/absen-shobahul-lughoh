@@ -147,7 +147,7 @@
 
         function keluarSistem() {
             if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
+                SBL.keluar(); return;
                 window.location.href = '../index.html';
             }
         }
@@ -157,6 +157,7 @@
             const filterScope = document.getElementById('filterPetugas').value;
             document.getElementById('judulTanggal').textContent = 'Riwayat Sesi Shobahul Lughoh — ' + SBL.tanggalIndo(tgl);
 
+            SBL.muatRentang(tgl, tgl);
             const abs = SBL.absensi();
             const siswaList = SBL.daftarSiswa();
             const logArray = [];
@@ -164,7 +165,9 @@
             siswaList.forEach(function (s) {
                 const e = (abs[s.id] || {})[tgl];
                 if (e && e.s) {
-                    const isSaya = String(e.oleh || '').toLowerCase() === String(sesi.nama || '').toLowerCase();
+                    const isSaya = e.username
+                        ? String(e.username).toLowerCase() === String(sesi.username || '').toLowerCase()
+                        : String(e.oleh || '').toLowerCase() === String(sesi.nama || '').toLowerCase();
                     if (filterScope === 'saya' && !isSaya) {
                         return;
                     }
@@ -212,7 +215,9 @@
             }).join('');
         }
 
+        document.getElementById('pilihTanggal').addEventListener('change', muatRiwayat);
         muatRiwayat();
+        SBL.mulaiSinkron(muatRiwayat, 15);
     </script>
 </body>
 </html>

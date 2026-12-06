@@ -1,11 +1,10 @@
 {
   "name": "absen-shobahul-lughoh",
-  "version": "1.0.0",
-  "description": "Aplikasi Presensi Shobahul Lughoh & English Morning - MAN 1 Jepara",
+  "version": "2.0.0",
+  "description": "Aplikasi Presensi Shobahul Lughoh & English Morning - MAN 1 Jepara (server API + Upstash Redis)",
   "scripts": {
     "start": "node local-server.js",
-    "test": "node test/test_suite.js",
-    "export-seed": "node export_seed.js"
+    "test": "node test/test_suite.js"
   },
   "keywords": [
     "presensi",
@@ -16,6 +15,6 @@
   "author": "MAN 1 Jepara",
   "license": "ISC",
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=18.0.0"
   }
 }

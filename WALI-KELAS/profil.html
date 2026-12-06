@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profil · صَبَاحُ اللُّغَةِ</title><link rel="stylesheet" href="walikelas.css"></head><body><div id="app-header"></div><main>
+<h2>Profil & Kata Sandi</h2><p class="sub">Ubah nama tampilan dan kata sandi Anda. Username hanya dapat diubah oleh Admin.</p>
+<div class="card" style="max-width:640px;">
+<form id="formProfilWali">
+<label>Nama Lengkap<input id="profNama" required></label>
+<label>Username<input id="profUser" readonly style="background:#f1f5f9"></label>
+<label>Peran<input id="profPeran" readonly style="background:#f1f5f9"></label>
+<label>Waktu Masuk Sesi<input id="profMasuk" readonly style="background:#f1f5f9"></label>
+<hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0">
+<label>Kata Sandi Lama (wajib jika ingin mengganti kata sandi)<input type="password" id="profPassLama" autocomplete="current-password"></label>
+<label>Kata Sandi Baru (min. 6 karakter)<input type="password" id="profPassBaru" autocomplete="new-password"></label>
+<label>Ulangi Kata Sandi Baru<input type="password" id="profPassUlang" autocomplete="new-password"></label>
+<div class="bar" style="margin-top:12px;"><button type="submit">💾 Simpan Perubahan</button><button type="button" class="dan" onclick="keluarSistem()">🚪 Keluar</button></div>
+</form></div></main>
+<script src="../data-siswa.js"></script><script src="walikelas.js"></script><script>layout("profil");</script><script src="../profil-umum.js"></script>
+</body></html>

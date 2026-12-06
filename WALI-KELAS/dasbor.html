@@ -74,6 +74,11 @@
                     <span class="nav-label">Unduh Laporan</span>
                 </a>
 
+                <a href="profil.html" class="nav-item">
+                    <span class="nav-icon">⚙️</span>
+                    <span class="nav-label">Profil & Kata Sandi</span>
+                </a>
+
                 <a href="javascript:void(0)" class="nav-item nav-logout" onclick="keluarSistem()">
                     <span class="nav-icon">🚪</span>
                     <span class="nav-label">Keluar</span>
@@ -93,10 +98,6 @@
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
                 </button>
                 <div class="topbar-right">
-                    <div class="topbar-notif" title="Notifikasi Sistem">
-                        <span class="notif-bell">🔔</span>
-                        <span class="notif-dot"></span>
-                    </div>
                     <div class="topbar-user">
                         <div class="user-avatar">
                             <span class="avatar-peci">👳</span>
@@ -205,7 +206,7 @@
             const jml = SBL.siswaKelas(k).length;
             const isSaya = k === prof.rombel;
             const terkunci = isRoleWali && sesiUser.rombel && !isSaya;
-            const targetHref = terkunci ? 'javascript:void(0)' : (inf.cetak || ('detail-siswa.html?kelas=' + encodeURIComponent(k)));
+            const targetHref = terkunci ? 'javascript:void(0)' : (inf.cetak || ('dasbor-kelas.html?kelas=' + encodeURIComponent(k)));
             const klikAttr = terkunci ? `onclick="alert('Akses dibatasi: Anda hanya dapat membuka kelas perwalian Anda (${SBL.esc(infoSaya ? infoSaya.label : prof.rombel)}).'); return false;"` : '';
 
             return `
@@ -226,10 +227,7 @@
         }).join('');
 
         function keluarSistem() {
-            if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
-                window.location.href = '../index.html';
-            }
+            if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar();
         }
     </script>
 </body>

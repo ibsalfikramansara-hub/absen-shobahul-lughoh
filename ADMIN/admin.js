@@ -57,7 +57,7 @@ function muatTabel() {
         const rombel = pengguna.rombel
             ? `<br><small style="color:#0d824a;font-weight:700;">🏫 ${SBL.KELAS[pengguna.rombel] ? SBL.KELAS[pengguna.rombel].label + ' (' + pengguna.rombel + ')' : pengguna.rombel}</small>`
             : '';
-        const isSuperAdmin = String(pengguna.username).toLowerCase() === 'admin';
+        const isSuperAdmin = String(pengguna.username).toLowerCase() === String((SBL.akunSesi() || {}).username || '').toLowerCase();
         baris.innerHTML = `
             <td><strong>${SBL.esc(pengguna.nama)}</strong>${rombel}</td>
             <td><code>${SBL.esc(pengguna.username)}</code></td>
@@ -107,6 +107,17 @@ formAkun.addEventListener('submit', function (e) {
     if (!nama || !username) {
         alert('Nama dan username wajib diisi!');
         return;
+    }
+    if (passwordBaru && passwordBaru.length < 6) {
+        alert('Password minimal 6 karakter!');
+        return;
+    }
+    const sesiSaya = SBL.akunSesi() || {};
+    if (indeks !== '' && String(daftarPengguna[parseInt(indeks, 10)].username).toLowerCase() === String(sesiSaya.username).toLowerCase()) {
+        if (status !== 'Aktif' || peran !== 'Admin/TU') {
+            alert('Anda tidak dapat menonaktifkan atau mengubah peran akun Anda sendiri.');
+            return;
+        }
     }
     if (peran === 'Wali Kelas' && !rombel) {
         alert('Silakan pilih Kelas / Rombel untuk akun Wali Kelas!');
@@ -167,7 +178,7 @@ formAkun.addEventListener('submit', function (e) {
         if (btnSubmitAkun) btnSubmitAkun.textContent = '💾 Simpan Akun';
         sinkronkanInputRombel();
         muatTabel();
-        alert('✅ Data akun berhasil disimpan & disinkronkan!');
+        alert('✅ Data akun berhasil disimpan & disinkronkan!' + (passwordBaru ? '\n\nPassword ini bersifat sementara: pengguna akan diminta membuat password baru saat login pertama.' : ''));
     }
 });
 
@@ -180,23 +191,17 @@ if (document.getElementById('btnReset')) {
 }
 
 if (document.getElementById('btnResetDefaultAkun')) {
-    document.getElementById('btnResetDefaultAkun').addEventListener('click', function () {
-        if (!confirm('Kembalikan seluruh daftar akun ke 13 akun bawaan sistem?')) return;
-        localStorage.removeItem(SBL.KUNCI.AKUN);
-        formAkun.reset();
-        document.getElementById('indeksEdit').value = '';
-        if (btnSubmitAkun) btnSubmitAkun.textContent = '💾 Simpan Akun';
-        sinkronkanInputRombel();
-        muatTabel();
-        alert('✅ Daftar akun telah dikembalikan ke akun bawaan.');
-    });
+    document.getElementById('btnResetDefaultAkun').style.display = 'none';
 }
 
 function ubahStatus(indeks) {
     const p = daftarPengguna[indeks];
     if (!p) return;
-    if (String(p.username).toLowerCase() === 'admin' && p.status === 'Aktif' &&
-        !confirm('Menonaktifkan akun admin utama bisa membuat Anda tidak bisa masuk. Lanjutkan?')) return;
+    const saya = SBL.akunSesi() || {};
+    if (String(p.username).toLowerCase() === String(saya.username).toLowerCase()) {
+        alert('Anda tidak dapat menonaktifkan akun Anda sendiri.');
+        return;
+    }
     p.status = p.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
     if (simpanKePenyimpanan()) muatTabel();
 }
@@ -204,7 +209,12 @@ function ubahStatus(indeks) {
 function hapusAkun(indeks) {
     const p = daftarPengguna[indeks];
     if (!p) return;
-    if (!confirm('Hapus akun "' + p.nama + '" (' + p.username + ')?')) return;
+    const saya = SBL.akunSesi() || {};
+    if (String(p.username).toLowerCase() === String(saya.username).toLowerCase()) {
+        alert('Anda tidak dapat menghapus akun Anda sendiri.');
+        return;
+    }
+    if (!confirm('Hapus akun "' + p.nama + '" (' + p.username + ')?\nRiwayat presensi yang dicatat akun ini tetap tersimpan.')) return;
     daftarPengguna.splice(indeks, 1);
     if (simpanKePenyimpanan()) muatTabel();
 }

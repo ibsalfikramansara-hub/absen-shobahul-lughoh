@@ -253,7 +253,7 @@
 
         function keluarSistem() {
             if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
+                SBL.keluar(); return;
                 window.location.href = '../index.html';
             }
         }

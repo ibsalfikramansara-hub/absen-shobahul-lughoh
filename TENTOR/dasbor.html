@@ -6,7 +6,7 @@
     <title>Dashboard Scan Kehadiran — Tentor MAN 1 Jepara</title>
     <link rel="stylesheet" href="../shared-theme.css">
     <!-- HTML5-QRCode Scanner Library CDN -->
-    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <style>
         .scanner-card {
             background: #ffffff;
@@ -262,6 +262,7 @@
                         <button type="submit" class="btn btn-primary">✅ Catat Kehadiran</button>
                     </form>
                     <p id="pesanCepat" style="margin-top:12px; font-size:14px; font-weight:600;"></p>
+                    <div id="kandidatSiswa"></div>
                 </div>
             </main>
         </div>
@@ -277,7 +278,7 @@
         }
 
         const sesi = SBL.akunSesi() || {};
-        const namaTentor = sesi.nama || sessionStorage.getItem('sesiNama') || 'Tentor';
+        const namaTentor = sesi.nama || 'Tentor';
         document.getElementById('infoPengguna').textContent = namaTentor;
         const heroTitle = document.getElementById('heroTentorTitle');
         if (heroTitle) heroTitle.textContent = namaTentor;
@@ -285,11 +286,9 @@
         const p = SBL.pengaturan();
         document.getElementById('jamKegiatan').textContent =
             p.jamMulai.replace(':', '.') + ' – ' + p.jamBerakhir.replace(':', '.') + ' WIB';
+        document.getElementById('tanggalHariIni').textContent = SBL.tanggalIndo(SBL.hariIni());
 
-        const tgl = SBL.hariIni();
-        document.getElementById('tanggalHariIni').textContent = SBL.tanggalIndo(tgl);
-
-        // Web Audio synthetic beep
+        // Bunyi beep (Web Audio)
         function bunyikanBeep(sukses) {
             try {
                 const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -298,7 +297,7 @@
                 osc.connect(gain);
                 gain.connect(ctx.destination);
                 osc.type = 'sine';
-                osc.frequency.value = sukses ? 880 : 350; // High beep for success, low beep for duplicate/error
+                osc.frequency.value = sukses ? 880 : 350;
                 gain.gain.setValueAtTime(0.2, ctx.currentTime);
                 gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.18);
                 osc.start();
@@ -307,7 +306,7 @@
         }
 
         function segarkan() {
-            const s = SBL.statistikHari(tgl);
+            const s = SBL.statistikHari(SBL.hariIni());
             document.getElementById('jmlTotal').textContent = s.total;
             document.getElementById('jmlTepat').textContent = s.tepat;
             document.getElementById('jmlTelat').textContent = s.terlambat;
@@ -318,116 +317,136 @@
             document.getElementById('jmlAlpaCatat').textContent = s.A;
         }
 
-        // Isi Datalist siswa
         document.getElementById('daftarSiswa').innerHTML = SBL.daftarSiswa()
             .map(function (s) { return `<option value="${SBL.esc(s.nama)}">${SBL.esc(s.nisn)} · ${SBL.esc(s.program)}</option>`; })
             .join('');
 
-        function cariSiswaOtomatis(query) {
+        // Cari siswa untuk input cepat. Mengembalikan { siswa } atau { kandidat: [...] } atau {}
+        function cariUntukInputCepat(query) {
             const str = String(query || '').trim();
-            if (!str) return null;
-            // Cek NISN persis
-            const byNisn = SBL.siswaByNisn(str);
-            if (byNisn) return byNisn;
-            // Cek nama persis atau satu-satunya match
+            if (!str) return {};
+            const kode = SBL.siswaByNisn(str, true);          // kode aktif / NISN persis
+            if (kode) return { siswa: kode };
             const hasil = SBL.cariSiswa(str);
-            if (hasil.length === 1) return hasil[0];
-            const persis = hasil.find(function (s) {
-                return s.nama.toLowerCase() === str.toLowerCase() || String(s.nisn) === str;
-            });
-            return persis || (hasil.length > 0 ? hasil[0] : null);
+            const persis = hasil.filter(function (s) { return s.nama.toLowerCase() === str.toLowerCase(); });
+            if (persis.length === 1) return { siswa: persis[0] };
+            if (hasil.length === 1) return { siswa: hasil[0] };
+            if (hasil.length > 1) return { kandidat: hasil.slice(0, 12), total: hasil.length };
+            return {};
         }
 
-        // Proses presensi siswa
-        function prosesKehadiran(siswa, metode) {
-            const abs = SBL.absensi();
-            const rek = (abs[siswa.id] || {})[tgl];
-            const waktu = SBL.jamSekarang();
-
-            // Anti-duplikat: jika sudah scan dalam rentang waktu singkat
-            if (rek && rek.s === 'H') {
-                bunyikanBeep(false);
-                tampilkanFeedback(siswa, rek.status, rek.waktu, true, rek.oleh);
-                return;
-            }
-
-            // Konfirmasi jika siswa sebelumnya sudah tercatat Izin (I) atau Sakit (S)
-            if (rek && (rek.s === 'I' || rek.s === 'S')) {
-                const labelKet = rek.s === 'I' ? 'IZIN' : 'SAKIT';
-                if (!confirm(`Siswa ${siswa.nama} (${siswa.program}) sebelumnya sudah tercatat ${labelKet} hari ini.\n\nApakah ingin mengubah statusnya menjadi HADIR?`)) {
-                    return;
-                }
-            }
-
-            const status = SBL.statusMasuk(waktu);
-            SBL.setAbsensi(siswa.id, tgl, {
-                s: 'H',
-                program: 'Shobahul Lughoh',
-                waktu: waktu,
-                status: status,
-                metode: metode || 'scan_kamera',
-                oleh: sesi.nama || 'Tentor'
-            });
-
-            bunyikanBeep(true);
-            tampilkanFeedback(siswa, status, waktu, false, sesi.nama);
-            segarkan();
-        }
-
-        function tampilkanFeedback(siswa, status, waktu, isDuplikat, petugas) {
+        function tampilkanFeedback(siswa, status, waktu, isDuplikat, petugas, s) {
             const box = document.getElementById('hasilScanBox');
-            const hNama = document.getElementById('hasilNama');
-            const hDetail = document.getElementById('hasilDetail');
-            const hBadge = document.getElementById('hasilBadge');
-            const hPesan = document.getElementById('hasilPesan');
-
             box.style.display = 'block';
-            hNama.textContent = siswa.nama;
-            hDetail.textContent = `NISN: ${siswa.nisn} · Kelas: ${siswa.program}`;
+            document.getElementById('hasilNama').textContent = siswa.nama;
+            document.getElementById('hasilDetail').textContent = `NISN: ${siswa.nisn} · Kelas: ${siswa.program}`;
 
             let badgeHtml = '';
-            if (status === 'tepat') {
+            if (s && s !== 'H') {
+                const l = SBL.labelStatus(s);
+                badgeHtml = `<span class="badge-status" style="background:${l.bg};color:${l.warna};">${l.teks}</span>`;
+                box.style.background = '#eff6ff'; box.style.border = '1.5px solid #bfdbfe';
+            } else if (status === 'tepat') {
                 badgeHtml = '<span class="badge-status badge-tepat">✅ Tepat Waktu</span>';
-                box.style.background = '#f0fdf4';
-                box.style.border = '1.5px solid #86efac';
+                box.style.background = '#f0fdf4'; box.style.border = '1.5px solid #86efac';
             } else if (status === 'terlambat') {
                 badgeHtml = '<span class="badge-status badge-telat">⚠️ Terlambat</span>';
-                box.style.background = '#fffbeb';
-                box.style.border = '1.5px solid #fde68a';
+                box.style.background = '#fffbeb'; box.style.border = '1.5px solid #fde68a';
             } else {
                 badgeHtml = '<span class="badge-status badge-sangat-telat">⛔ Sangat Terlambat</span>';
-                box.style.background = '#fef2f2';
-                box.style.border = '1.5px solid #fca5a5';
+                box.style.background = '#fef2f2'; box.style.border = '1.5px solid #fca5a5';
             }
+            document.getElementById('hasilBadge').innerHTML = badgeHtml;
 
-            hBadge.innerHTML = badgeHtml;
-
+            const hPesan = document.getElementById('hasilPesan');
             if (isDuplikat) {
-                hPesan.innerHTML = `<span style="color:#b91c1c;font-weight:700;">⚠️ Peringatan Duplikat Scan:</span> Siswa ini sudah tercatat hadir pukul <strong>${waktu} WIB</strong> oleh <em>${petugas || 'Tentor'}</em>.`;
+                hPesan.innerHTML = `<span style="color:#b91c1c;font-weight:700;">⚠️ Peringatan Duplikat Scan:</span> Siswa ini sudah tercatat hadir pukul <strong>${SBL.esc(waktu)} WIB</strong> oleh <em>${SBL.esc(petugas || 'Tentor')}</em>.`;
             } else {
-                hPesan.innerHTML = `Tercatat pada pukul <strong>${waktu} WIB</strong> (Program Shobahul Lughoh) · Petugas: <em>${petugas || 'Tentor'}</em>.`;
+                hPesan.innerHTML = `Tercatat pada pukul <strong>${SBL.esc(waktu)} WIB</strong> (Program Shobahul Lughoh) · Petugas: <em>${SBL.esc(petugas || 'Tentor')}</em>.`;
+            }
+        }
+
+        function tampilkanGagal(judul, detail, pesan) {
+            bunyikanBeep(false);
+            const box = document.getElementById('hasilScanBox');
+            box.style.display = 'block';
+            box.style.background = '#fef2f2';
+            box.style.border = '1px solid #fca5a5';
+            document.getElementById('hasilNama').textContent = judul;
+            document.getElementById('hasilDetail').textContent = detail;
+            document.getElementById('hasilBadge').innerHTML = '<span class="badge-status badge-sangat-telat">Tidak Dicatat</span>';
+            document.getElementById('hasilPesan').textContent = pesan;
+        }
+
+        let sedangProses = false;
+
+        // Catat kehadiran: waktu & status dihitung oleh SERVER (jam server, WIB)
+        async function prosesKehadiran(siswa, metode) {
+            if (sedangProses) return;
+            sedangProses = true;
+            try {
+                let d = await SBL.catatHadir(siswa.id, metode, false);
+                if (d.butuhKonfirmasi) {
+                    const labelKet = d.s === 'I' ? 'IZIN' : 'SAKIT';
+                    if (!confirm(`Siswa ${siswa.nama} (${siswa.program}) sebelumnya sudah tercatat ${labelKet} hari ini.\n\nApakah ingin mengubah statusnya menjadi HADIR?`)) return;
+                    d = await SBL.catatHadir(siswa.id, metode, true);
+                }
+                if (d.duplikat) {
+                    bunyikanBeep(false);
+                    tampilkanFeedback(siswa, d.rec.status, d.rec.waktu, true, d.rec.oleh);
+                } else {
+                    bunyikanBeep(true);
+                    tampilkanFeedback(siswa, d.rec.status, d.rec.waktu, false, d.rec.oleh);
+                }
+                segarkan();
+            } catch (err) {
+                tampilkanGagal(siswa.nama, `NISN: ${siswa.nisn}`, 'Gagal mencatat: ' + err.message);
+            } finally {
+                sedangProses = false;
             }
         }
 
         // Form Cepat
+        function tampilkanKandidat(hasil) {
+            const el = document.getElementById('kandidatSiswa');
+            el.innerHTML = '<div style="margin-top:12px;font-size:13.5px;color:#92400e;font-weight:700;">Ditemukan ' + hasil.total + ' siswa. Pilih yang benar atau ketik lebih lengkap:</div>' +
+                '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">' +
+                hasil.kandidat.map(function (s) {
+                    return `<button type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:12.5px;" data-id="${s.id}">${SBL.esc(s.nama)} · ${SBL.esc(s.program)}</button>`;
+                }).join('') + '</div>';
+        }
+        document.getElementById('kandidatSiswa').addEventListener('click', function (e) {
+            const b = e.target.closest('button[data-id]');
+            if (!b) return;
+            const s = SBL.siswaById(b.dataset.id);
+            this.innerHTML = '';
+            document.getElementById('cepatSiswa').value = '';
+            if (s) prosesKehadiran(s, 'manual_cepat');
+        });
+
         document.getElementById('formCepat').addEventListener('submit', function (e) {
             e.preventDefault();
-            const kata = document.getElementById('cepatSiswa').value.trim();
             const pesan = document.getElementById('pesanCepat');
-            const siswa = cariSiswaOtomatis(kata);
+            document.getElementById('kandidatSiswa').innerHTML = '';
+            const hasil = cariUntukInputCepat(document.getElementById('cepatSiswa').value);
 
-            if (!siswa) {
+            if (hasil.kandidat) {
+                pesan.style.color = '#b45309';
+                pesan.textContent = '⚠️ Nama belum spesifik — sistem tidak menebak. Pilih siswa di bawah.';
+                tampilkanKandidat(hasil);
+                return;
+            }
+            if (!hasil.siswa) {
                 pesan.style.color = '#dc2626';
                 pesan.textContent = '❌ Siswa tidak ditemukan. Pastikan NISN atau nama sesuai buku saku.';
                 return;
             }
-
             pesan.textContent = '';
-            prosesKehadiran(siswa, 'manual_cepat');
+            prosesKehadiran(hasil.siswa, 'manual_cepat');
             document.getElementById('cepatSiswa').value = '';
         });
 
-        // HTML5-QRCode Scanner Controller
+        // Scanner kamera (HTML5-QRCode)
         let html5QrCode = null;
         let scanSedangBerjalan = false;
         let lastScanCode = '';
@@ -435,50 +454,35 @@
 
         function mulaiKamera() {
             if (scanSedangBerjalan) return;
-
+            if (typeof Html5Qrcode === 'undefined') {
+                alert('Pustaka pemindai belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
+                return;
+            }
             const btnMulai = document.getElementById('btnMulaiKamera');
             const btnStop = document.getElementById('btnStopKamera');
             btnMulai.disabled = true;
             btnMulai.textContent = '⏳ Membuka Kamera...';
 
             html5QrCode = new Html5Qrcode("reader");
-
-            const config = {
-                fps: 10,
-                qrbox: { width: 240, height: 240 },
-                aspectRatio: 1.0
-            };
-
             html5QrCode.start(
                 { facingMode: "environment" },
-                config,
+                { fps: 10, qrbox: { width: 240, height: 240 }, aspectRatio: 1.0 },
                 function onScanSuccess(decodedText) {
                     const now = Date.now();
-                    // Debounce: abaikan kode yang sama dalam 2.5 detik
-                    if (decodedText === lastScanCode && (now - lastScanTime) < 2500) {
-                        return;
-                    }
+                    if (decodedText === lastScanCode && (now - lastScanTime) < 2500) return;
                     lastScanCode = decodedText;
                     lastScanTime = now;
 
-                    const siswa = cariSiswaOtomatis(decodedText);
+                    // Pemindaian ketat: hanya kode kartu AKTIF yang diterima
+                    const siswa = SBL.siswaByNisn(decodedText, false);
                     if (siswa) {
                         prosesKehadiran(siswa, 'scan_kamera');
                     } else {
-                        bunyikanBeep(false);
-                        const box = document.getElementById('hasilScanBox');
-                        box.style.display = 'block';
-                        box.style.background = '#fef2f2';
-                        box.style.border = '1px solid #fca5a5';
-                        document.getElementById('hasilNama').textContent = 'Barcode Tidak Dikenali';
-                        document.getElementById('hasilDetail').textContent = 'Kode: ' + decodedText;
-                        document.getElementById('hasilBadge').innerHTML = '<span class="badge-status badge-sangat-telat">Tidak Ada Siswa</span>';
-                        document.getElementById('hasilPesan').textContent = 'NISN / Kode barcode ini tidak cocok dengan data siswa MAN 1 Jepara.';
+                        tampilkanGagal('Barcode Tidak Dikenali', 'Kode: ' + decodedText,
+                            'Kode tidak cocok dengan kartu aktif siswa mana pun (kartu lama/hilang yang sudah diganti tidak berlaku).');
                     }
                 },
-                function onScanFailure(error) {
-                    // scanning frame did not find barcode
-                }
+                function onScanFailure() { }
             ).then(() => {
                 scanSedangBerjalan = true;
                 btnMulai.style.display = 'none';
@@ -504,13 +508,11 @@
 
         function keluarSistem() {
             hentikanKamera();
-            if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
-                window.location.href = '../index.html';
-            }
+            if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar();
         }
 
         segarkan();
+        SBL.mulaiSinkron(segarkan, 15);
     </script>
 </body>
 </html>

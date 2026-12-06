@@ -149,6 +149,8 @@
                     </div>
                 </section>
 
+                <div id="peringatanNisn" style="display:none; background:#fffbeb; border:1.5px solid #f59e0b; color:#92400e; padding:12px 16px; border-radius:12px; font-size:13.5px; margin-bottom:18px; line-height:1.6;"></div>
+
                 <!-- QUICK ACCESS MENU CARDS -->
                 <section class="quick-access-section">
                     <div class="section-header">
@@ -312,6 +314,18 @@
             document.getElementById('statTotalRombel').textContent = rombel.length;
             document.getElementById('statTotalAkun').textContent = akun.length;
             document.getElementById('statHariIni').textContent = statHari.H + ' Siswa';
+
+            const nisnBermasalah = siswa.filter(function (s) { return !s.nisnValid; });
+            const box = document.getElementById('peringatanNisn');
+            if (box) {
+                if (nisnBermasalah.length) {
+                    box.style.display = 'block';
+                    box.innerHTML = '⚠️ <strong>' + nisnBermasalah.length + ' siswa</strong> memiliki NISN yang belum valid (bukan 10 digit): ' +
+                        nisnBermasalah.slice(0, 6).map(function (s) { return SBL.esc(s.nama) + ' (' + SBL.esc(s.nisn) + ')'; }).join(', ') +
+                        (nisnBermasalah.length > 6 ? ', …' : '') +
+                        '. <a href="data-siswa.html" style="color:#92400e;font-weight:800;">Perbaiki di Data Siswa &rarr;</a>';
+                } else box.style.display = 'none';
+            }
         }
 
         function toggleFormKelas(bukaPaksa) {
@@ -348,10 +362,11 @@
         function hapusKelasRow(kode) {
             const inf = SBL.infoKelas(kode) || {};
             const jml = SBL.siswaKelas(kode).length;
-            const pesan = jml > 0
-                ? 'Hapus kelas "' + (inf.label || kode) + '" (' + kode + ')? Terdapat ' + jml + ' siswa di kelas ini.'
-                : 'Yakin ingin menghapus kelas "' + (inf.label || kode) + '" (' + kode + ')?';
-            if (!confirm(pesan)) return;
+            if (jml > 0) {
+                alert('Kelas "' + (inf.label || kode) + '" masih memiliki ' + jml + ' siswa.\n\nPindahkan atau hapus dahulu seluruh siswanya di menu Data Siswa, baru kelas dapat dihapus.');
+                return;
+            }
+            if (!confirm('Yakin ingin menghapus kelas "' + (inf.label || kode) + '" (' + kode + ')?')) return;
             SBL.hapusKelas(kode);
             segarkanStatistikUtama();
             filterRombelTabel();
@@ -359,7 +374,10 @@
 
         function resetKelasBawaan() {
             if (!confirm('Kembalikan daftar kelas ke 6 kelas bawaan sistem?')) return;
-            SBL.resetSemuaKelas();
+            if (!SBL.resetSemuaKelas()) {
+                alert('Tidak dapat mengembalikan: masih ada siswa yang berada di kelas tambahan. Pindahkan/hapus siswa tersebut terlebih dahulu.');
+                return;
+            }
             batalFormKelas();
             segarkanStatistikUtama();
             filterRombelTabel();
@@ -394,7 +412,9 @@
             batalFormKelas();
             segarkanStatistikUtama();
             filterRombelTabel();
-            alert('✅ Kelas "' + label + ' (' + program + ')" berhasil disimpan!');
+            const ab = SBL.akunBaruTerakhir;
+            alert('✅ Kelas "' + label + ' (' + program + ')" berhasil disimpan!' +
+                (ab ? '\n\nAkun Wali Kelas dibuat otomatis:\nUsername: ' + ab.username + '\nPassword sementara: ' + ab.password + '\n(wajib diganti saat login pertama)' : ''));
         }
 
         function renderTabelRombel(filter) {

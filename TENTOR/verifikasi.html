@@ -212,7 +212,7 @@
 
         function keluarSistem() {
             if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
+                SBL.keluar(); return;
                 window.location.href = '../index.html';
             }
         }
@@ -227,7 +227,7 @@
 
             const tbody = document.getElementById('tabelSiswa');
             tbody.innerHTML = siswa.map(function (s, idx) {
-                const e = (abs[s.id] || {})[tgl] || {};
+                const e = SBL.entriHari(s.id, tgl) || {};
                 const st = e.s || '-';
                 let lencana = '<span style="color:#94a3b8;font-weight:600;">Belum Presensi</span>';
 
@@ -276,7 +276,7 @@
             document.getElementById('modalAlasanManual').style.display = 'none';
 
             const abs = SBL.absensi();
-            const e = (abs[currentSiswa.id] || {})[tgl] || {};
+            const e = SBL.entriHari(currentSiswa.id, tgl) || {};
             document.getElementById('modalStatus').value = e.s || 'H';
 
             document.getElementById('modalVerifikasi').classList.add('aktif');
@@ -308,29 +308,21 @@
                 return;
             }
 
-            const waktu = SBL.jamSekarang();
-            const statusMasuk = st === 'H' ? SBL.statusMasuk(waktu) : null;
-
-            SBL.setAbsensi(currentSiswa.id, tgl, {
-                s: st,
-                program: 'Shobahul Lughoh',
-                waktu: st === 'H' ? waktu : null,
-                status: statusMasuk,
-                metode: 'verifikasi_manual',
-                alasan: finalAlasan,
-                n: finalAlasan,
-                oleh: sesi.nama || 'Tentor'
+            // Waktu & status dihitung server. Jika siswa sudah Hadir, waktu/status ASLI dipertahankan.
+            SBL.verifikasi(currentSiswa.id, st, finalAlasan).then(function () {
+                tutupModal();
+                muatData();
+                alert('✅ Verifikasi presensi manual berhasil disimpan!');
+            }).catch(function (err) {
+                alert('❌ Gagal menyimpan: ' + err.message);
             });
-
-            tutupModal();
-            muatData();
-            alert('✅ Verifikasi presensi manual berhasil disimpan!');
         }
 
         selKelas.addEventListener('change', muatData);
         document.getElementById('cariNama').addEventListener('input', muatData);
 
         muatData();
+        SBL.mulaiSinkron(muatData, 15);
     </script>
 </body>
 </html>

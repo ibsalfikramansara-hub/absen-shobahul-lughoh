@@ -270,7 +270,10 @@ function buatBarcodeBaru() {
         day: '2-digit', month: 'long', year: 'numeric'
     });
 
+    if (!confirm('Terbitkan kartu baru untuk ' + siswa.nama + '?\n\nKartu/QR LAMA (termasuk QR berisi NISN polos) akan langsung TIDAK BERLAKU di scanner Tentor. Pastikan kartu baru dicetak.')) return;
+
     dataTerakhir = {
+        id: siswa.id,
         nisn: siswa.nisn,
         nama: siswa.nama,
         kelas: labelKelas(siswa),

@@ -267,65 +267,50 @@
         const heroTitle = document.getElementById('heroKoordTitle');
         if (heroTitle) heroTitle.textContent = namaUser;
 
-        const tgl = SBL.hariIni();
-        document.getElementById('labelTglIndo').textContent = SBL.tanggalIndo(tgl);
+        function render() {
+            const tgl = SBL.hariIni();
+            document.getElementById('labelTglIndo').textContent = SBL.tanggalIndo(tgl);
 
-        const p = SBL.pengaturan();
-        document.getElementById('infoJamMulai').textContent = p.jamMulai;
-        document.getElementById('infoJamAkhir').textContent = p.jamBerakhir;
-        document.getElementById('infoToleransi').textContent = p.toleransi;
-        document.getElementById('infoBatasMaks').textContent = p.batasMaksimal;
+            const p = SBL.pengaturan();
+            document.getElementById('infoJamMulai').textContent = p.jamMulai;
+            document.getElementById('infoJamAkhir').textContent = p.jamBerakhir;
+            document.getElementById('infoToleransi').textContent = p.toleransi;
+            document.getElementById('infoBatasMaks').textContent = p.batasMaksimal;
 
-        const stat = SBL.statistikHari(tgl);
-        document.getElementById('totSiswa').textContent = stat.total;
-        document.getElementById('totTepat').textContent = stat.tepat;
-        document.getElementById('totTelat').textContent = stat.terlambat;
-        document.getElementById('totSangatTelat').textContent = stat.sangat_terlambat || 0;
-        document.getElementById('totBelum').textContent = stat.belum;
+            const stat = SBL.statistikHari(tgl);
+            document.getElementById('totSiswa').textContent = stat.total;
+            document.getElementById('totTepat').textContent = stat.tepat;
+            document.getElementById('totTelat').textContent = stat.terlambat;
+            document.getElementById('totSangatTelat').textContent = stat.sangat_terlambat || 0;
+            document.getElementById('totBelum').textContent = stat.belum + (stat.alpaOtomatis ? stat.alpaOtomatis : 0);
 
-        // Render tabel rombel live
-        const rombelList = SBL.rombelList();
-        const abs = SBL.absensi();
-
-        const tbody = document.getElementById('tabelRombel');
-        tbody.innerHTML = rombelList.map(function (k) {
-            const inf = SBL.infoKelas(k) || {};
-            const siswaKelas = SBL.siswaKelas(k);
-            let hadir = 0, tepat = 0, telat = 0, sangatTelat = 0;
-
-            siswaKelas.forEach(function (s) {
-                const e = (abs[s.id] || {})[tgl];
-                if (e && e.s === 'H') {
-                    hadir++;
-                    if (e.status === 'sangat_terlambat') sangatTelat++;
-                    else if (e.status === 'terlambat') telat++;
-                    else tepat++;
-                }
-            });
-
-            const total = siswaKelas.length;
-            const pct = total ? Math.round((hadir / total) * 100) : 0;
-
-            return `
-                <tr>
-                    <td><strong>${SBL.esc(inf.label || k)}</strong> <small style="color:#64748b;">(${k})</small></td>
-                    <td>${SBL.esc(inf.wali || '-')}</td>
-                    <td><span class="badge-siswa">${total} Siswa</span></td>
-                    <td><strong style="color:#0f8049;">${hadir}</strong></td>
-                    <td><span class="badge-status badge-tepat">${tepat}</span></td>
-                    <td><span class="badge-status badge-telat">${telat}</span></td>
-                    <td><span class="badge-status badge-sangat-telat">${sangatTelat}</span></td>
-                    <td><strong style="color:${pct >= 85 ? '#0f8049' : '#d97706'}">${pct}%</strong></td>
-                </tr>
-            `;
-        }).join('');
+            const tbody = document.getElementById('tabelRombel');
+            tbody.innerHTML = SBL.rombelList().map(function (k) {
+                const inf = SBL.infoKelas(k) || {};
+                const st = SBL.statistikHari(tgl, k);
+                const hadir = st.tepat + st.terlambat + st.sangat_terlambat;
+                const pct = st.total ? Math.round((hadir / st.total) * 100) : 0;
+                return `
+                    <tr>
+                        <td><strong>${SBL.esc(inf.label || k)}</strong> <small style="color:#64748b;">(${SBL.esc(k)})</small></td>
+                        <td>${SBL.esc(inf.wali || '-')}</td>
+                        <td><span class="badge-siswa">${st.total} Siswa</span></td>
+                        <td><strong style="color:#0f8049;">${hadir}</strong></td>
+                        <td><span class="badge-status badge-tepat">${st.tepat}</span></td>
+                        <td><span class="badge-status badge-telat">${st.terlambat}</span></td>
+                        <td><span class="badge-status badge-sangat-telat">${st.sangat_terlambat}</span></td>
+                        <td><strong style="color:${pct >= 85 ? '#0f8049' : '#d97706'}">${pct}%</strong></td>
+                    </tr>
+                `;
+            }).join('');
+        }
 
         function keluarSistem() {
-            if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
-                window.location.href = '../index.html';
-            }
+            if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar();
         }
+
+        render();
+        SBL.mulaiSinkron(render, 15);
     </script>
 </body>
 </html>

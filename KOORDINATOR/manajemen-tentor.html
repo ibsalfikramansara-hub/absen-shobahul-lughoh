@@ -107,8 +107,8 @@
                                     <input type="text" id="usernameTentor" placeholder="Username login" required>
                                 </div>
                                 <div class="form-group">
-                                    <label>Password</label>
-                                    <input type="password" id="passwordTentor" placeholder="Kata sandi" required>
+                                    <label>Password Sementara</label>
+                                    <input type="password" id="passwordTentor" placeholder="Min. 6 karakter (wajib diganti tentor)" required minlength="6">
                                 </div>
                             </div>
                             <button type="submit" class="btn btn-primary">➕ Tambah Tentor</button>
@@ -189,88 +189,79 @@
         const sesi = SBL.akunSesi() || {};
         document.getElementById('infoPengguna').textContent = sesi.nama || 'Koordinator';
 
-        function muatTentorDariSBL() {
-            if (window.SBL) {
-                const akunList = SBL.daftarAkun().filter(function(a) {
-                    return a.peran && a.peran.toLowerCase().includes('tentor');
-                });
-                if (akunList.length) {
-                    const tbody = document.getElementById('tabelTentorBody');
-                    tbody.innerHTML = akunList.map(function(t, idx) {
-                        const isAktif = t.status === 'Aktif';
-                        return `
-                            <tr>
-                                <td>${idx + 1}</td>
-                                <td><strong>${SBL.esc(t.nama)}</strong></td>
-                                <td>${SBL.esc(t.username)}</td>
-                                <td>${SBL.esc(t.peran)}</td>
-                                <td><span class="badge-status ${isAktif ? 'badge-tepat' : 'badge-sangat-telat'}">${t.status}</span></td>
-                                <td>
-                                    <button type="button" class="btn ${isAktif ? 'btn-danger' : 'btn-primary'}" style="padding:4px 10px;font-size:12px;" data-username="${SBL.esc(t.username)}" onclick="toggleStatusTentor(this.dataset.username)">
-                                        ${isAktif ? 'Nonaktifkan' : 'Aktifkan'}
-                                    </button>
-                                </td>
-                            </tr>
-                        `;
-                    }).join('');
-                }
+        function muatTentor() {
+            const akunList = SBL.daftarAkun().filter(function (a) {
+                return a.peran && a.peran.toLowerCase().includes('tentor');
+            });
+            const tbody = document.getElementById('tabelTentorBody');
+            if (!akunList.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:22px;color:#64748b;font-style:italic;">Belum ada akun tentor.</td></tr>';
+                return;
             }
+            tbody.innerHTML = akunList.map(function (t, idx) {
+                const isAktif = t.status === 'Aktif';
+                const u = SBL.esc(t.username);
+                return `
+                    <tr>
+                        <td>${idx + 1}</td>
+                        <td><strong>${SBL.esc(t.nama)}</strong>${t.mustChange ? '<br><small style="color:#b45309;">Belum ganti sandi sementara</small>' : ''}</td>
+                        <td>${u}</td>
+                        <td>${SBL.esc(t.peran)}</td>
+                        <td><span class="badge-status ${isAktif ? 'badge-tepat' : 'badge-sangat-telat'}">${SBL.esc(t.status)}</span></td>
+                        <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button type="button" class="btn ${isAktif ? 'btn-danger' : 'btn-primary'}" style="padding:4px 10px;font-size:12px;" data-aksi="status" data-username="${u}">${isAktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                            <button type="button" class="btn btn-warning" style="padding:4px 10px;font-size:12px;" data-aksi="reset" data-username="${u}">🔑 Reset Sandi</button>
+                            <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:12px;" data-aksi="hapus" data-username="${u}">🗑️ Hapus</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         }
 
-        function toggleStatusTentor(username) {
-            const semua = SBL.daftarAkun();
-            const idx = semua.findIndex(a => a.username.toLowerCase() === username.toLowerCase());
-            if (idx > -1) {
-                semua[idx].status = semua[idx].status === 'Aktif' ? 'Nonaktif' : 'Aktif';
-                SBL.simpanAkun(semua);
-                muatTentorDariSBL();
-            }
-        }
+        document.getElementById('tabelTentorBody').addEventListener('click', function (e) {
+            const b = e.target.closest('button[data-aksi]');
+            if (!b) return;
+            const username = b.dataset.username;
+            const aksi = b.dataset.aksi;
+            let data = { username: username };
 
-        function nonaktifkan(nama) {
-            if (confirm('Nonaktifkan akun ' + nama + '?')) {
-                alert('Akun ' + nama + ' telah dinonaktifkan.');
+            if (aksi === 'hapus') {
+                if (!confirm('Hapus akun tentor "' + username + '"?\nRiwayat presensi yang pernah dicatat tetap tersimpan. (Untuk sementara, lebih aman memakai Nonaktifkan.)')) return;
+            } else if (aksi === 'reset') {
+                const baru = prompt('Masukkan kata sandi SEMENTARA untuk "' + username + '" (min. 6 karakter).\nTentor akan diminta membuat kata sandi baru saat login berikutnya.');
+                if (baru === null) return;
+                if (baru.length < 6) { alert('Kata sandi sementara minimal 6 karakter.'); return; }
+                data.password = baru;
             }
-        }
+            b.disabled = true;
+            SBL.kelolaTentor(aksi, data).then(function () {
+                muatTentor();
+                if (aksi === 'reset') alert('✅ Kata sandi sementara disetel. Sampaikan kepada tentor yang bersangkutan.');
+            }).catch(function (err) {
+                alert('❌ ' + err.message);
+                b.disabled = false;
+            });
+        });
 
-        document.getElementById('formTentor').addEventListener('submit', function(e) {
+        document.getElementById('formTentor').addEventListener('submit', function (e) {
             e.preventDefault();
+            const form = this;
             const nama = document.getElementById('namaTentor').value.trim();
             const username = document.getElementById('usernameTentor').value.trim().toLowerCase();
             const pass = document.getElementById('passwordTentor').value;
-
-            if (window.SBL) {
-                const semua = SBL.daftarAkun();
-                if (semua.some(a => a.username.toLowerCase() === username)) {
-                    alert('Username sudah digunakan!');
-                    return;
-                }
-                semua.push({
-                    nama: nama,
-                    username: username,
-                    password: pass,
-                    peran: 'Tentor/Guru Pendamping',
-                    halaman: 'TENTOR/dasbor.html',
-                    status: 'Aktif'
-                });
-                SBL.simpanAkun(semua);
-                muatTentorDariSBL();
-                alert('Tentor baru berhasil ditambahkan!');
-                this.reset();
-            } else {
-                alert('Tentor baru berhasil ditambahkan!');
-                this.reset();
-            }
+            if (pass.length < 6) { alert('Password sementara minimal 6 karakter.'); return; }
+            SBL.kelolaTentor('tambah', { nama: nama, username: username, password: pass }).then(function () {
+                muatTentor();
+                alert('✅ Tentor baru berhasil ditambahkan!\nPassword bersifat sementara — tentor akan diminta menggantinya saat login pertama.');
+                form.reset();
+            }).catch(function (err) { alert('❌ ' + err.message); });
         });
 
-        muatTentorDariSBL();
-
         function keluarSistem() {
-            if (confirm('Yakin ingin keluar dari sistem?')) {
-                sessionStorage.clear();
-                window.location.href = '../index.html';
-            }
+            if (confirm('Yakin ingin keluar dari sistem?')) SBL.keluar();
         }
+
+        muatTentor();
     </script>
 </body>
 </html>
